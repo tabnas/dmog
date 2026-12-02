@@ -5,7 +5,7 @@
   "type": "commonjs",
   "types": "dist/cli.d.ts",
   "description": "The dmog command (data mogrify): check, explain and run alchemy programs over JSON, and translate documents between formats, with the tabnas transducers and renderers.",
-  "homepage": "https://tabnas.dev",
+  "homepage": "https://dmog.tabnas.dev",
   "keywords": [
     "parser",
     "dsl",

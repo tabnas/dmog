@@ -71,7 +71,7 @@ The `dmog` command (data mogrify), in TypeScript, Go and Rust: `canon`, `format`
 describes them, and `translate` and `formats`, which write a document of
 any tabnas format with translation parts in any other, composed by
 alchemy's `translate` from the parts each format's package exports
-(admin ADR-27; the README has the options). The name is short for
+(admin ADR-27; `docs/reference/command-line.md` has the options). The name is short for
 *data mogrify*; the command was `alchemy`, in `tabnas/alchemy-cli`,
 until 2026-10-25 (admin ADR-32), and aless once carried its exports and
 programs (until aless 0.5.0). It is the composition root
@@ -109,13 +109,86 @@ to 16 MiB before it wrote a byte, which the streaming gate found.
 | `go/` | `github.com/tabnas/dmog/go`: the `dmog` command and its tests |
 | `go/e2e/` | the tests of alchemy's programs in Go: test files only, alchemy's exported API composed with transduce and render |
 | `rs/` | `tabnas-dmog`: the `dmog` binary and its tests, and the tests of alchemy's programs (`rs/tests/common/` composes the three) |
-| `examples/` | the worked example of the transducer's design (`export.alc`, `table.alc`, `records.json`), which `rs/tests/cli_test.rs` runs as the README says |
+| `examples/` | the files the site's examples read, published under `/examples/`: among them the worked example of the transducer's design (`export.alc`, `table.alc`, `records.json`), which `rs/tests/cli_test.rs` runs |
+| `docs/` | the documentation site, published at `https://dmog.tabnas.dev`, and `docs/contributing/`, the contributor pages it does not publish (see *The documentation site*) |
+| `rs/tests/site.rs` | the site's build and checks |
+| `tools/site.sh` | builds the site and serves it on this machine |
+| `DEV-PROCESS.md`, `STYLE-GUIDE.md` | how work and documentation are done, copied from rjrodger/agent-info |
+| `ADR.md` | the decision record, which only the maintainer adds to |
+| `admin/` | administration notes and scripts, the documentation gates among them (`admin/scripts/`) |
+| `sketch/` | working files, to be ignored; the prompt log, `sketch/PROMPT-LOG.md` |
 | `test/` | what the three runtimes' tests share: `notation-samples.json` (the translation matrix) and `streaming.json` (the streaming gate) |
 | `test/fixtures/` | the test files vendored from other tabnas repositories, which all three runtimes read (see *Vendored test fixtures*) |
 | `tools/vendor-fixtures.sh` | writes `test/fixtures/` at the releases `go/go.mod` requires |
 | `ci/rust/run.sh` | the Rust gate `.github/workflows/rust.yml` runs |
 | `ci/polyglot/run.sh` | the TypeScript and Go gate the same workflow runs |
 | `ci/phase.sh` | `phase`, which both gates run each step through: a line every 25 seconds while it runs |
+
+## How work is done
+
+[`DEV-PROCESS.md`](DEV-PROCESS.md) is how work is done here: the prompt
+log, testing, documentation, code comments, the decision record, and
+what each folder holds. Read it first. Two rules from it bind every
+session:
+
+- **The prompt log.** Every prompt is appended to
+  `sketch/PROMPT-LOG.md`, under its rules, before its work starts.
+- **Documentation stays true.** A change that makes a page under `docs/`
+  untrue corrects the page in the same change.
+
+The comment gate `DEV-PROCESS.md` describes is not yet adopted here:
+dmog's code comments predate it, and adopting it, with the rewrite of
+the comments it finds, is a change of its own.
+
+## The documentation site
+
+The site at `https://dmog.tabnas.dev` is the Markdown under `docs/`,
+built by `rs/tests/site.rs` and published from `main` by
+`.github/workflows/pages.yml`. [`docs/contributing/site.md`](docs/contributing/site.md)
+says how the build works. Every page follows
+[`STYLE-GUIDE.md`](STYLE-GUIDE.md).
+
+A page's kind is its directory: `docs/tutorials/` tutorials,
+`docs/how-to/` how-to guides, `docs/reference/` reference, and
+`docs/explanation/` explanation. Each `index.md`, `docs/index.md` and
+`docs/404.md` are navigation. The tutorials are
+`docs/tutorials/first-translation.md` and
+`docs/tutorials/first-program.md`. The pages under `docs/contributing/`
+and the root `README.md` are contributor pages. The package READMEs,
+`ts/README.md`, `go/README.md` and `rs/README.md`, are published pages,
+which a registry shows.
+
+`rs/tests/site.rs` is the harness for the pages' examples: it runs every
+`console` fence against the binary, writes a fence under
+`<!-- test: file NAME -->` for the commands after it, holds a fence under
+`<!-- test: quote PATH -->` to the file it names, and fails on any other
+fence that no `<!-- test: skip REASON -->` excuses. The formats
+reference is written from `dmog formats`, and the command-line
+reference is held to the binary's usage, so a new format or option
+fails the site's tests until its page says so.
+
+The documentation gates, from the repository root, before a push that
+changes a page:
+
+```sh
+node admin/scripts/prose-gate.cjs
+vale --minAlertLevel=error $(node admin/scripts/prose-gate.cjs --list)
+node admin/scripts/vale-counts.cjs
+(cd rs && cargo test --locked --test site)
+```
+
+`.github/workflows/docs.yml` runs them on every push and pull request.
+
+### Terms
+
+| Term | Means | Never swapped with |
+|------|-------|--------------------|
+| format | what a document is read or written as, an `id` of `dmog formats` | grammar, type |
+| build | one of the three implementations: TypeScript, Go, Rust | port, on a published page |
+| program | an alchemy text, run by `run` or `translate --with` | script |
+| part | what a format's package ships for translation: transducer, lift, embedding, render | plugin |
+| failure | the JSON object on standard error | error, on a published page |
+| streams | writes before its input ends, in flat memory | incremental |
 
 ## The tests of alchemy's programs
 

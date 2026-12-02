@@ -17,6 +17,9 @@ on:
       - 'ts/**'
       - 'ci/**'
       - 'test/**'
+      - 'docs/**'
+      - 'examples/**'
+      - 'admin/scripts/prose-gate.json'
       - '.github/workflows/rust.yml'
   pull_request:
     paths:
@@ -25,6 +28,9 @@ on:
       - 'ts/**'
       - 'ci/**'
       - 'test/**'
+      - 'docs/**'
+      - 'examples/**'
+      - 'admin/scripts/prose-gate.json'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
 
