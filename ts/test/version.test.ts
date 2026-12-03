@@ -10,9 +10,11 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// The package as a consumer loads it: ts/, whose main is dist/cli.js. This
-// file runs from ts/dist-test, one level below.
+// The package as a consumer loads it: ts/, whose main is the library,
+// dist/index.js. This file runs from ts/dist-test, one level below.
 const api: { VERSION: unknown } = require('..')
+// The command's module, as the package exports it.
+const cli: { VERSION: unknown; main: unknown } = require('@tabnas/dmog/cli')
 const pkg: { name: string; version: string } = JSON.parse(
   readFileSync(join(__dirname, '..', 'package.json'), 'utf8'),
 )
@@ -26,6 +28,15 @@ describe('version', () => {
         `${pkg.version}. Both are rewritten by admin/publish.sh at release; ` +
         `if you bumped one by hand, bump the other.`,
     )
+  })
+
+  it('the package name resolves to the library, as main does', () => {
+    assert.strictEqual(require('@tabnas/dmog'), api)
+  })
+
+  it("the command's module exports main and the same VERSION", () => {
+    assert.equal(typeof cli.main, 'function')
+    assert.equal(cli.VERSION, pkg.version)
   })
 
   it('VERSION is exported and looks like a semver', () => {

@@ -200,6 +200,9 @@ function readAll(reader: Reader): string {
     } catch (err: any) {
       throw cannotRead(err?.message ?? String(err))
     }
+    if (!(Number.isInteger(n) && 0 <= n && n <= buf.length)) {
+      throw cannotRead(`the reader read ${String(n)} bytes into ${buf.length}`)
+    }
     if (0 === n) break
     chunks.push(buf.slice(0, n))
   }
@@ -264,6 +267,7 @@ export function unreadable(err: unknown): string | undefined {
 interface DocumentSource {
   limits(limits: Limits): DocumentSource
   metrics(metrics: Metrics): DocumentSource
+  abort(abort: AbortFlag): DocumentSource
   run(sink: Sink): Flow
 }
 
@@ -274,6 +278,7 @@ interface DocumentSource {
 class TreeSource implements DocumentSource {
   private sourceLimits: Limits = Limits.default()
   private sourceMetrics: Metrics = new Metrics()
+  private abortFlag: AbortFlag = new AbortFlag()
 
   constructor(private readonly read: () => unknown) {}
 
@@ -287,8 +292,13 @@ class TreeSource implements DocumentSource {
     return this
   }
 
+  abort(abort: AbortFlag): this {
+    this.abortFlag = abort
+    return this
+  }
+
   run(sink: Sink): Flow {
-    const abort = new AbortFlag()
+    const abort = this.abortFlag
     const guarded = new Guarded(sink, this.sourceLimits, abort, this.sourceMetrics)
     try {
       let tree: unknown
@@ -697,12 +707,14 @@ export function runCompiled(
 // `runCompiled` over a document, which may be a file or a stream
 // (`Document`). A document that cannot be read fails as one a reader gives
 // up on part way does, with the engine's `unreadable` (`unreadable`).
+// `abort` stops the run with `ABORTED`.
 export function runDocument(
   request: Request,
   compiled: Compiled,
   document: Document,
   out: Writer,
   metrics: Metrics,
+  abort: AbortFlag = new AbortFlag(),
 ): void {
   const { composition, program, parsed } = compiled
   try {
@@ -711,10 +723,10 @@ export function runDocument(
       // whole document is asked: its rule passes through the part into the
       // program, streamed whatever the grammar, from a file or a stream
       // through a reader.
-      const sink = parsed.program.parserSink(out, undefined, request.limits, metrics)
+      const sink = parsed.program.withAbort(abort).parserSink(out, undefined, request.limits, metrics)
       const { source, close } = request.from.passesOf(document)
       try {
-        request.from.pruned(source).limits(request.limits).metrics(metrics).run(sink)
+        request.from.pruned(source).limits(request.limits).metrics(metrics).abort(abort).run(sink)
       } catch (err) {
         if (unfollowed(err) && undefined === request.program) err.message += WHOLE
         throw err
@@ -724,15 +736,15 @@ export function runDocument(
       return
     }
     if (undefined !== request.path) {
-      runPath(request, program, request.path, document, out, metrics)
+      runPath(request, program.withAbort(abort), request.path, document, out, metrics, abort)
       return
     }
-    const inner = program.sink(out, undefined, request.limits, metrics)
+    const inner = program.withAbort(abort).sink(out, undefined, request.limits, metrics)
     // The source's events reach a tree's render as the source made them,
     // so a stream that is no tree's is refused in front of it rather than
     // written half way.
     const sink: Sink = 'tree' === composition.front ? new TreeContract(inner) : inner
-    request.from.reader(textOf(document)).limits(request.limits).metrics(metrics).run(sink)
+    request.from.reader(textOf(document)).limits(request.limits).metrics(metrics).abort(abort).run(sink)
   } catch (err) {
     if (isFail(err) && metrics.output_bytes > 0 && !err.committedOutput) err.committed()
     throw err
@@ -758,17 +770,18 @@ function runPath(
   document: Document,
   out: Writer,
   metrics: Metrics,
+  abort: AbortFlag,
 ): void {
   const scope = new TreeContract(new AtPath(path, program.sink(out, undefined, request.limits, metrics)))
   const part = request.whole ? undefined : request.from.transducerProgram()
   if (undefined === part) {
-    request.from.reader(textOf(document)).limits(request.limits).metrics(metrics).run(scope)
+    request.from.reader(textOf(document)).limits(request.limits).metrics(metrics).abort(abort).run(scope)
     return
   }
-  const head = part.parserSinkInto(scope, request.limits, metrics)
+  const head = part.withAbort(abort).parserSinkInto(scope, request.limits, metrics)
   const { source, close } = request.from.passesOf(document)
   try {
-    request.from.pruned(source).limits(request.limits).metrics(metrics).run(head)
+    request.from.pruned(source).limits(request.limits).metrics(metrics).abort(abort).run(head)
   } catch (err) {
     if (unfollowed(err) && undefined === request.program) err.message += WHOLE
     throw err
@@ -895,11 +908,11 @@ const INDEX_MAX = 2 ** 64
 // A path given as a JSON array of segments, each a string (a member's key)
 // or a whole number (an element's index), the form alchemy's `as-path`
 // validates.
-export function parsePath(text: string, limits: Limits): Segment[] {
+export function parsePath(text: string, limits: Limits, option = '--path'): Segment[] {
   const json = format('json')
   if (undefined === json) throw Fail.input('no JSON grammar to read the path')
   const refuse = () =>
-    Fail.input(`--path takes a JSON array of keys and indexes, such as ["people",0], not ${text}`)
+    Fail.input(`${option} takes a JSON array of keys and indexes, such as ["people",0], not ${text}`)
   let value: Datum
   try {
     value = json.read(text, limits)

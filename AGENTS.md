@@ -105,7 +105,7 @@ to 16 MiB before it wrote a byte, which the streaming gate found.
 
 | Path | What it is |
 |---|---|
-| `ts/` | `@tabnas/dmog`: the `dmog` bin and its tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
+| `ts/` | `@tabnas/dmog`: the library (`ts/src/index.ts`, its asynchronous functions on a pool of worker threads), the `dmog` bin, their tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
 | `go/` | `github.com/tabnas/dmog/go`: the `dmog` command and its tests |
 | `go/e2e/` | the tests of alchemy's programs in Go: test files only, alchemy's exported API composed with transduce and render |
 | `rs/` | `tabnas-dmog`: the `dmog` binary and its tests, and the tests of alchemy's programs (`rs/tests/common/` composes the three) |
@@ -533,7 +533,7 @@ ADR-20). A release is two steps, and a session's credentials cannot push
 tags, so neither step pushes one:
 
 1. **A reviewed bump PR** that moves every version site together:
-   `ts/package.json`, `VERSION` in `ts/src/cli.ts` and in
+   `ts/package.json`, `VERSION` in `ts/src/index.ts` and in
    `go/cmd/dmog/main.go`, and `version` in `rs/Cargo.toml` with the
    root `tabnas-dmog` entry of `rs/Cargo.lock` (the binary's
    `VERSION` reads it). `ts/test/version.test.ts`,

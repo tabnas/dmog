@@ -79,11 +79,7 @@ import type { ParserSink, Segment, Sink } from '@tabnas/transduce'
 
 import * as translate from './translate'
 
-// VERSION is this package's version. It MUST equal package.json "version":
-// admin/publish.sh rewrites both, and test/version.test.ts fails the build
-// if they drift. Mirrors `const VERSION` in go/cmd/dmog/main.go and
-// `VERSION` in rs/src/bin/dmog.rs.
-export const VERSION = '0.3.2'
+export { VERSION } from './index'
 
 // What every program is compiled with: transduce's routers and the
 // renderers `./translate` composes of render's, the stages alchemy builds a
