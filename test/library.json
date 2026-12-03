@@ -1,0 +1,264 @@
+{
+  "cases": [
+    {
+      "name": "YAML to JSON",
+      "call": "translate",
+      "options": {
+        "from": "yaml",
+        "to": "json"
+      },
+      "input": "a: 1\nb: [x, y]\n",
+      "output": "{\"a\":1,\"b\":[\"x\",\"y\"]}\n"
+    },
+    {
+      "name": "JSON to YAML",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "yaml"
+      },
+      "input": "{\"a\":1,\"b\":[\"x\",\"y\"]}",
+      "output": "\"a\": 1\n\"b\":\n  - \"x\"\n  - \"y\"\n"
+    },
+    {
+      "name": "CSV to JSON",
+      "call": "translate",
+      "options": {
+        "from": "csv",
+        "to": "json"
+      },
+      "input": "name,age\nAda,36\nAlan,41\n",
+      "output": "[{\"name\":\"Ada\",\"age\":\"36\"},{\"name\":\"Alan\",\"age\":\"41\"}]\n"
+    },
+    {
+      "name": "JSON to TOML",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "toml"
+      },
+      "input": "{\"title\":\"x\",\"owner\":{\"name\":\"Ada\"}}",
+      "output": "\"title\" = \"x\"\n\"owner\" = { \"name\" = \"Ada\" }\n"
+    },
+    {
+      "name": "TOML to JSON",
+      "call": "translate",
+      "options": {
+        "from": "toml",
+        "to": "json"
+      },
+      "input": "title = \"x\"\n\n[owner]\nname = \"Ada\"\n",
+      "output": "{\"title\":\"x\",\"owner\":{\"name\":\"Ada\"}}\n"
+    },
+    {
+      "name": "an array as TOML, under a key",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "toml",
+        "key": "values"
+      },
+      "input": "[1,2,3]",
+      "output": "\"values\" = [ 1, 2, 3 ]\n"
+    },
+    {
+      "name": "a path into the document",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "json",
+        "path": "[\"people\",0]"
+      },
+      "input": "{\"people\":[{\"name\":\"Ada\"},{\"name\":\"Alan\"}]}",
+      "output": "{\"name\":\"Ada\"}\n"
+    },
+    {
+      "name": "two YAML documents, streamed",
+      "call": "translate",
+      "options": {
+        "from": "yaml",
+        "to": "json"
+      },
+      "input": "a: 1\n---\nb: 2\n",
+      "fail": {
+        "code": "STREAMABILITY_UNKNOWN"
+      }
+    },
+    {
+      "name": "two YAML documents, read whole",
+      "call": "translate",
+      "options": {
+        "from": "yaml",
+        "to": "json",
+        "whole": true
+      },
+      "input": "a: 1\n---\nb: 2\n",
+      "output": "[{\"a\":1},{\"b\":2}]\n"
+    },
+    {
+      "name": "a program run first",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "csv",
+        "with": {
+          "name": "table.alc",
+          "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+        }
+      },
+      "input": "{\"response\":{\"metadata\":{\"fields\":[{\"title\":\"Identifier\",\"path\":[\"id\"]},{\"title\":\"Full name\",\"path\":[\"person\",\"name\"]},{\"title\":\"Balance\",\"path\":[\"account\",\"balance\"]}]},\"payload\":{\"deep\":{\"records\":[{\"id\":123,\"person\":{\"name\":\"Alice\"},\"account\":{\"balance\":50.25}},{\"account\":{\"balance\":72},\"person\":{\"name\":\"Bob\"},\"id\":456}]}}}}",
+      "output": "\"Identifier\",\"Full name\",\"Balance\"\r\n\"123\",\"Alice\",\"50.25\"\r\n\"456\",\"Bob\",\"72\"\r\n"
+    },
+    {
+      "name": "an unknown format",
+      "call": "translate",
+      "options": {
+        "from": "nope",
+        "to": "json"
+      },
+      "input": "{}",
+      "fail": {
+        "code": "INPUT_INVALID"
+      }
+    },
+    {
+      "name": "a document that does not parse",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "yaml"
+      },
+      "input": "{\"a\":",
+      "fail": {
+        "code": "INPUT_INVALID"
+      }
+    },
+    {
+      "name": "output past its limit",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "json",
+        "max_output_bytes": 5
+      },
+      "input": "{\"a\":\"a long enough value\"}",
+      "fail": {
+        "code": "RESOURCE_LIMIT_EXCEEDED"
+      }
+    },
+    {
+      "name": "a target that takes only its own tree",
+      "call": "translate",
+      "options": {
+        "from": "json",
+        "to": "css"
+      },
+      "input": "{\"a\":1}",
+      "fail": {
+        "code": "TARGET_VALUE_UNREPRESENTABLE"
+      }
+    },
+    {
+      "name": "a program writing its own CSV",
+      "call": "program",
+      "source": {
+        "name": "export.alc",
+        "text": "; The worked example of the transducer's design: a table bound by the\n; document's own metadata, rendered as the always-quoted CSV the spec fixes.\ndef column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef api-table [input]\n  table-from-json api-binding input\n\ndef export [input]\n  pipe input\n    api-table\n    csv csv-options\n"
+      },
+      "options": {},
+      "input": "{\"response\":{\"metadata\":{\"fields\":[{\"title\":\"Identifier\",\"path\":[\"id\"]},{\"title\":\"Full name\",\"path\":[\"person\",\"name\"]},{\"title\":\"Balance\",\"path\":[\"account\",\"balance\"]}]},\"payload\":{\"deep\":{\"records\":[{\"id\":123,\"person\":{\"name\":\"Alice\"},\"account\":{\"balance\":50.25}},{\"account\":{\"balance\":72},\"person\":{\"name\":\"Bob\"},\"id\":456}]}}}}",
+      "output": "\"Identifier\",\"Full name\",\"Balance\"\r\n\"123\",\"Alice\",\"50.25\"\r\n\"456\",\"Bob\",\"72\"\r\n"
+    },
+    {
+      "name": "a table rendered as JSON",
+      "call": "program",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "options": {
+        "render": "json"
+      },
+      "input": "{\"response\":{\"metadata\":{\"fields\":[{\"title\":\"Identifier\",\"path\":[\"id\"]},{\"title\":\"Full name\",\"path\":[\"person\",\"name\"]},{\"title\":\"Balance\",\"path\":[\"account\",\"balance\"]}]},\"payload\":{\"deep\":{\"records\":[{\"id\":123,\"person\":{\"name\":\"Alice\"},\"account\":{\"balance\":50.25}},{\"account\":{\"balance\":72},\"person\":{\"name\":\"Bob\"},\"id\":456}]}}}}",
+      "output": "[{\"Identifier\":123,\"Full name\":\"Alice\",\"Balance\":50.25},{\"Identifier\":456,\"Full name\":\"Bob\",\"Balance\":72}]\n"
+    },
+    {
+      "name": "a table rendered as CSV",
+      "call": "program",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "options": {
+        "render": "csv"
+      },
+      "input": "{\"response\":{\"metadata\":{\"fields\":[{\"title\":\"Identifier\",\"path\":[\"id\"]},{\"title\":\"Full name\",\"path\":[\"person\",\"name\"]},{\"title\":\"Balance\",\"path\":[\"account\",\"balance\"]}]},\"payload\":{\"deep\":{\"records\":[{\"id\":123,\"person\":{\"name\":\"Alice\"},\"account\":{\"balance\":50.25}},{\"account\":{\"balance\":72},\"person\":{\"name\":\"Bob\"},\"id\":456}]}}}}",
+      "output": "\"Identifier\",\"Full name\",\"Balance\"\r\n\"123\",\"Alice\",\"50.25\"\r\n\"456\",\"Bob\",\"72\"\r\n"
+    },
+    {
+      "name": "a program over input that does not parse",
+      "call": "program",
+      "source": {
+        "name": "small.alc",
+        "text": "def export [input]\n  pipe input\n    json\n"
+      },
+      "options": {},
+      "input": "[1,",
+      "fail": {
+        "code": "INPUT_INVALID"
+      }
+    },
+    {
+      "name": "canon",
+      "call": "canon",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "output": "(def column-from-meta [source] (record (entry :label (get \"title\" source)) (entry :source (as-path (get \"path\" source)))))\n(def api-binding (record (entry :columns (path \"response\" \"metadata\" \"fields\")) (entry :rows (path \"response\" \"payload\" \"deep\" \"records\" each-index)) (entry :column column-from-meta)))\n(def export [input] (table-from-json api-binding input))\n"
+    },
+    {
+      "name": "format",
+      "call": "format",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "output": "def column-from-meta [source]\n  record\n    entry :label\n      get \"title\" source\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+    },
+    {
+      "name": "check, passing",
+      "call": "check",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "output": ""
+    },
+    {
+      "name": "check, an unknown name",
+      "call": "check",
+      "source": {
+        "name": "bad.alc",
+        "text": "def export [input]\n  nope input\n"
+      },
+      "fail": {
+        "code": "DSL_TYPE_ERROR"
+      }
+    },
+    {
+      "name": "explain",
+      "call": "explain",
+      "source": {
+        "name": "table.alc",
+        "text": "def column-from-meta [source]\n  record\n    entry :label (get \"title\" source)\n    entry :source\n      as-path\n        get \"path\" source\n\ndef api-binding\n  record\n    entry :columns\n      path \"response\" \"metadata\" \"fields\"\n    entry :rows\n      path \"response\" \"payload\" \"deep\" \"records\" each-index\n    entry :column column-from-meta\n\ndef export [input]\n  table-from-json api-binding input\n"
+      },
+      "output": "export: table-from-json\n\nSource reads:          1\nProtocol:              JsonEvents/1 → Stream<Selected> → Stream<Value> → TableRows/1 → Text\nSelection:             shared prefix matcher, two capture routes\nDuplicate members:     rejected in captured scopes (DUPLICATE_MEMBER)\nCapture:               .response.metadata.fields, capped at max_metadata_bytes\nRow capture:           one .response.payload.deep.records[*], capped at max_record_bytes\nRetained state:        the table's columns once bound, at most max_columns of them, no deeper than max_depth, capped at max_metadata_bytes\nOutput order:          selection order: completed matches, in source order\nOrdering contract:     each item before its outputs\nContract verification: runtime\nCSV quoting:           always (the host's renderer)\nExternal storage:      disabled\n\nGuarantee:\n  Memory is independent of the number of rows under the configured\n  depth, capture, metadata, scalar/key and output limits: the state the\n  step returns is capped at max_metadata_bytes. What one step computes\n  is the program's, bounded by the host's abort flag.\n\nQualification:\n  A later error can occur after earlier output has been written.\n"
+    },
+    {
+      "name": "the formats",
+      "call": "formats",
+      "count": 22
+    }
+  ]
+}
