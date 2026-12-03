@@ -279,13 +279,24 @@ These differences are known and accepted:
   `Default` for `ProgramOptions`, and `validate()` on both option
   types, which checks the options without compiling. Go re-exports
   alchemy's code constants, since a type alias does not bring them.
+  TypeScript adds `closeWorkers()`, which ends the worker pool, and
+  `VERSION`.
 - **Failure messages for a bad option.**
   - Rust's library keeps the command's wording (`--from takes ...`).
-  - Go's names the field (`TranslateOptions.From takes ...`).
+  - Go's and TypeScript's name the field (`TranslateOptions.From takes
+    ...`, `TranslateOptions.path`).
   - The command's own messages are the same in every build.
   - Messages from inside the translation name the command's options
     (`--whole`, `--path`) in every build. That gap stays open.
 - **Output written before a failure.**
   - Go's `RunString` returns it beside the failure.
-  - Rust's `run_str` returns only the failure.
+  - Rust's `run_str` and TypeScript's `runString` and `runStringSync`
+    return only the failure.
   - In every build, the failure says whether output was written.
+- **TypeScript's asynchronous forms.**
+  - `translate()` checks its options on the calling thread and compiles
+    only in a worker, so the calling thread never loads the formats.
+  - `run` resolves once the output stream has taken everything, and
+    leaves the stream open, as Go's and Rust's runs leave their writers.
+  - A synchronous form's deadline is checked on every read and write as
+    well, since the engine reads ahead between its checks of the flag.
