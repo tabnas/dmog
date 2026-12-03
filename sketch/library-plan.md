@@ -1,8 +1,8 @@
 # Plan: dmog as a library (delivery dmog-0)
 
-A draft for the maintainer's decisions, written on 3 December 2026 from
-`main` at 26c9948. Like everything under `sketch/`, it is a working note,
-not documentation.
+Written on 3 December 2026 from `main` at 26c9948, with the
+maintainer's decisions of the same day (below). Like everything under
+`sketch/`, it is a working note, not documentation.
 
 ## The goal
 
@@ -87,17 +87,21 @@ program.run(input, output, options)      what `dmog run` does, with render and g
 ```
 
 - **Input:** text, bytes or a reader. In Rust that is `Read + Send`, in
-  Go an `io.Reader`, and in TypeScript a synchronous reader.
-- **Output:** a writer.
+  Go an `io.Reader`. In TypeScript it is a Node readable stream or an
+  async iterable of bytes, or, for the synchronous functions, a
+  synchronous reader.
+- **Output:** a writer: in TypeScript a Node writable stream, or a
+  synchronous writer for the synchronous functions.
 - **Translation options:** `from`, `to`, `path` (segments, or the
   command's JSON text), `key`, `program`, `whole`, and the limits,
   which default to the command's.
 - **Cancellation:**
   - Go takes a `context.Context`.
   - Rust takes an abort handle.
-  - TypeScript runs synchronously, so a timer cannot fire during a run.
-    It takes a deadline, or an abort flag that its own reader and
-    writer can set.
+  - TypeScript's asynchronous functions take an `AbortSignal`. Its
+    synchronous functions take a deadline, or an abort flag that their
+    own reader and writer can set, since a timer cannot fire during a
+    synchronous run.
 - **Failures:** one error type carries the code, the message, the
   position, and whether output was already written. The exit statuses
   stay the command's.
@@ -109,6 +113,33 @@ program.run(input, output, options)      what `dmog run` does, with render and g
   dmog, so a user depends on dmog alone.
 - **Internals** such as passes, pruning and transducer programs stay
   internal, or move behind a module that only the tests use.
+
+## TypeScript: asynchronous from the start
+
+The tabnas engine reads synchronously in TypeScript, through a pull
+reader, and so do alchemy, transduce and render. An asynchronous API over
+Node streams therefore runs that synchronous core on a worker thread:
+
+- **Two forms, as Node's own `fs` has.** `translate` and the other
+  functions return promises and take streams. `translateSync` and its
+  siblings run on the calling thread, over text, bytes or a synchronous
+  reader and writer.
+- **Input:** the calling thread reads the input stream and passes its
+  chunks into a `SharedArrayBuffer`. The worker's synchronous reader
+  waits on that buffer with `Atomics.wait`, so the core still reads a
+  window at a time and streams.
+- **Output:** the worker posts each chunk it writes back to the calling
+  thread, which writes it to the output stream. The stream's
+  backpressure holds the worker through the same shared buffer, so
+  memory stays flat however slow the output is.
+- **Cancellation:** an `AbortSignal` sets a flag in the shared buffer,
+  and the core's abort flag reads it.
+- **The worker is kept and reused.** Loading every format's package
+  costs time and memory, so a small pool of workers serves the calls,
+  and a caller can close the pool.
+- **The command uses the synchronous functions.** It reads files and
+  standard input through descriptors, as it does now, so it needs no
+  worker.
 
 ## The commands
 
@@ -128,10 +159,10 @@ through the move.
   new crate is needed, and the API lives at the crate root.
 - **Go:** the library at the module root, as package `dmog`
   (`import "github.com/tabnas/dmog/go"`). `translate` moves under
-  `internal/`. Decision 2 below.
+  `internal/`, as decision 2 settles.
 - **TypeScript:** `exports["."]` becomes the library entry, with full
-  declarations. The bin stays, and `main` moves to `./cli`. Decision 3
-  below.
+  declarations, the asynchronous functions and their synchronous forms.
+  The bin stays, and `main` moves to `./cli`, as decision 3 settles.
 - **Taking only some formats** (cargo features, optional peers, Go
   sub-packages) is left out of the first version. It changes the
   manifests, which takes the maintainer's instruction.
@@ -163,28 +194,28 @@ through the move.
 3. `rs-lib`: the Rust library.
 4. `rs-cli`: the Rust command rebuilt on it.
 5. `go-lib`: the Go library, and its command on it.
-6. `ts-lib`: the TypeScript library, and its command on it.
+6. `ts-lib`: the TypeScript library, asynchronous on a worker thread and
+   synchronous on the calling one, and its command on it.
 7. `lib-tests`: the shared library cases.
 8. `lib-docs`: the site and the READMEs.
 9. `lib-release`: a minor release, 0.4.0, since the public API is new.
 
-## Decisions for the maintainer
+## The maintainer's decisions
 
-1. **The TypeScript and Go commands.** Recommended: keep them, rebuilt on
-   their libraries. That costs little once the libraries exist, keeps
-   `npm install -g` and `go install` working, and their command tests
-   then cover the libraries end to end. The alternative is to retire them
-   and keep only the Rust command.
-2. **The Go package.** Recommended: the module root, `dmog.Translate`.
-   The alternative is a sub-package.
-3. **The TypeScript entry point.** Recommended: `import '@tabnas/dmog'`
-   gives the library, with `main` under `./cli`.
-4. **Taking only some formats.** Recommended: later, as a change of its
-   own.
-5. **Stability.** Recommended: the API stays 0.x and may change until
-   1.0.
-6. **Asynchronous TypeScript.** Recommended: a synchronous API first,
-   with an async wrapper on a worker thread later if wanted.
+The maintainer answered each question on 3 December 2026:
+
+1. **The TypeScript and Go commands stay,** rebuilt on their libraries.
+   `npm install -g` and `go install` keep working, and the command tests
+   cover each library end to end.
+2. **The Go library is the module root,** package `dmog`
+   (`dmog.Translate`).
+3. **`import '@tabnas/dmog'` gives the library,** and `main` moves to
+   `./cli`.
+4. **Taking only some formats comes later,** as a change of its own.
+5. **The API is 0.x** and may change until 1.0.
+6. **TypeScript is asynchronous from the start,** on a worker thread,
+   with the synchronous forms beside it (see *TypeScript: asynchronous
+   from the start*). The recommendation had been synchronous first.
 
 ## Risks
 
@@ -195,4 +226,11 @@ through the move.
   and Rust) breaks any outside user. At 0.x that is allowed, and no user
   is known.
 - **Cancellation:** stopping a synchronous TypeScript run is limited to
-  a deadline or a flag that its own callbacks set.
+  a deadline or a flag that its own callbacks set. The asynchronous form
+  takes an `AbortSignal`.
+- **The TypeScript worker:**
+  - Starting a worker and loading every format's package costs time and
+    memory, which a reused pool keeps to one start per worker.
+  - The worker's input and output pass through shared memory, which
+    needs `SharedArrayBuffer` and `Atomics`. Node 24 has both, and the
+    package already requires it.
