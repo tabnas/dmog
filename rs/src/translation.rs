@@ -23,7 +23,8 @@ pub struct TranslateOptions {
     /// a JSON array of keys and indexes, such as `["people",0]`.
     pub path: Option<String>,
     /// The member a root is wrapped under, for a format whose document must
-    /// be an object; `items` when none is given.
+    /// be an object; `items` when none is given. An empty key is a key:
+    /// `Some(String::new())` wraps the root under `""`.
     pub key: Option<String>,
     /// A program run over the input first, whose export is written in
     /// [`to`](TranslateOptions::to).

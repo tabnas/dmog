@@ -8,8 +8,9 @@
 //! what was written before it: the case's `partial`, or nothing. Then what
 //! a case cannot say: an `Abort` stops a run before it starts and while it
 //! runs, a compiled translation serves several threads at once, the
-//! options are refused before anything compiles, and the formats are their
-//! JSON.
+//! options are refused before anything compiles, a program's grammar is a
+//! format `parsed_formats` lists, an empty key is a key, and the formats
+//! are their JSON.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -17,8 +18,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use tabnas_dmog::{
-    canon, check, explain, explain_json, format, formats, formats_json, translate, translate_str,
-    Abort, Code, Fail, Program, ProgramOptions, Render, Source, TranslateOptions, Translation,
+    canon, check, explain, explain_json, format, formats, formats_json, parsed_formats, translate,
+    translate_str, Abort, Code, Fail, Program, ProgramOptions, Render, Source, TranslateOptions,
+    Translation,
 };
 
 fn cases() -> Vec<Value> {
@@ -423,6 +425,81 @@ fn the_options_are_validated_before_anything_runs() {
             assert_eq!(fail.code, Code::InputInvalid, "{fail:?}");
         }
     }
+}
+
+/// The json transducer: the library's `transduce-tree` over the json
+/// grammar's rules, as its package's part spells it. It compiles over any
+/// format's rule passes.
+const TRANSDUCER: &str = "def export [input]
+  transduce-tree
+    record
+      entry :map (record (entry :container :object))
+      entry :list (record (entry :container :array))
+      entry :pair (record (entry :key 0))
+      entry :val (record (entry :scalar 0))
+    input
+";
+
+/// `parsed_formats` is the formats a program's grammar takes, in the order
+/// `formats` lists them: a program compiles over each, and any other
+/// format is refused before it compiles, naming them. expr, which is read
+/// only as a tree, is not among them. Over JSON's rule passes the
+/// transducer writes the document again, each number as it was spelled.
+#[test]
+fn the_parsed_formats_are_what_a_programs_grammar_takes() {
+    let parsed = parsed_formats();
+    let ids: Vec<String> = formats().into_iter().map(|info| info.id).collect();
+    let (last, rest) = parsed.split_last().expect("some format is parsed");
+    let named = format!("{} or {last}", rest.join(", "));
+    let with = |grammar: &str| ProgramOptions {
+        grammar: Some(grammar.to_string()),
+        ..ProgramOptions::default()
+    };
+    let mut wrong = Vec::new();
+    for id in ids.iter().map(String::as_str).chain(["nope"]) {
+        let validated = with(id).validate();
+        let compiled = Program::new(Source::new("transducer.alc", TRANSDUCER), with(id));
+        let refusal = format!("a format whose documents are parsed ({named}), not {id:?}");
+        match (parsed.iter().any(|p| p == id), validated, compiled) {
+            (true, Ok(()), Ok(_)) => {}
+            (false, Err(refused), Err(fail))
+                if refused == fail
+                    && fail.code == Code::InputInvalid
+                    && fail.message.contains(&refusal) => {}
+            (listed, validated, compiled) => wrong.push(format!(
+                "{id} (listed: {listed}): validated {validated:?}, compiled {:?}",
+                compiled.map(drop)
+            )),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let in_order: Vec<&String> = ids.iter().filter(|id| parsed.contains(id)).collect();
+    assert_eq!(in_order, parsed.iter().collect::<Vec<_>>());
+    assert!(parsed.len() < ids.len(), "{parsed:?}");
+    assert!(!parsed.iter().any(|id| id == "expr"), "{parsed:?}");
+    let doc = r#"{"a":[1,2.50,"x",{"b":null}],"c":{},"e":1e21}"#;
+    let json = Program::new(Source::new("transducer.alc", TRANSDUCER), with("json"));
+    assert_eq!(json.expect("compiles").run_str(doc), Ok(format!("{doc}\n")));
+}
+
+/// An empty key is a key: `Some(String::new())` wraps a root that must be
+/// an object under `""`, where `None` wraps it under `items`.
+#[test]
+fn an_empty_key_is_a_key() {
+    let mut options = TranslateOptions::new("json", "toml");
+    let mut written = Vec::new();
+    for key in [None, Some(""), Some("values")] {
+        options.key = key.map(str::to_string);
+        written.push(translate_str("[1,2]", options.clone()).expect("translates"));
+    }
+    assert_eq!(
+        written,
+        [
+            "\"items\" = [ 1, 2 ]\n",
+            "\"\" = [ 1, 2 ]\n",
+            "\"values\" = [ 1, 2 ]\n"
+        ]
+    );
 }
 
 #[test]

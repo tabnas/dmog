@@ -110,3 +110,17 @@ pub fn formats() -> Vec<FormatInfo> {
 pub fn formats_json() -> String {
     Datum::Array(formats().iter().map(FormatInfo::to_datum).collect()).to_string()
 }
+
+/// The ids of the formats whose documents are parsed, in the order
+/// [`formats`] lists them: the formats a program's
+/// [`grammar`](crate::ProgramOptions::grammar) takes, as `dmog run
+/// --grammar` does. A format whose documents are read only as the tree its
+/// package makes of them, such as expr, is not among them, which
+/// [`FormatInfo`] does not say.
+pub fn parsed_formats() -> Vec<String> {
+    translate::formats()
+        .iter()
+        .filter(|format| format.parses())
+        .map(|format| format.id().to_string())
+        .collect()
+}

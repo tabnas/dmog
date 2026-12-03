@@ -36,9 +36,10 @@ pub struct ProgramOptions {
     /// table as CSV and events as JSON. A program that writes its own text
     /// takes none.
     pub render: Option<Render>,
-    /// A format whose parser reads the input: the program reads the
-    /// parser's rule passes, as a transducer part does. `None` reads the
-    /// input as a JSON document's events.
+    /// A format whose parser reads the input, one
+    /// [`parsed_formats`](crate::parsed_formats) lists: the program reads
+    /// the parser's rule passes, as a transducer part does. `None` reads
+    /// the input as a JSON document's events.
     pub grammar: Option<String>,
     pub limits: Limits,
 }
@@ -55,13 +56,14 @@ impl Default for ProgramOptions {
 
 impl ProgramOptions {
     /// The options checked as [`Program::new`] checks them before it
-    /// compiles the program: the grammar is a format whose documents are
-    /// parsed. A failure is `INPUT_INVALID`.
+    /// compiles the program: the grammar is a format
+    /// [`parsed_formats`](crate::parsed_formats) lists. A failure is
+    /// `INPUT_INVALID`.
     pub fn validate(&self) -> Result<(), Fail> {
-        self.grammar().map(drop)
+        self.grammar_format().map(drop)
     }
 
-    fn grammar(&self) -> Result<Option<&'static Format>, Fail> {
+    fn grammar_format(&self) -> Result<Option<&'static Format>, Fail> {
         let Some(name) = &self.grammar else {
             return Ok(None);
         };
@@ -98,7 +100,7 @@ impl Program {
     /// read, resolve or check is refused here, and so is a render it cannot
     /// take, before any document is read.
     pub fn new(source: Source, options: ProgramOptions) -> Result<Program, Fail> {
-        let grammar = options.grammar()?;
+        let grammar = options.grammar_format()?;
         on_stack(move || {
             let input = match grammar {
                 Some(_) => Input::ParserEvents,

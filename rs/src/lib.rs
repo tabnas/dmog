@@ -6,7 +6,8 @@
 //!   compiles the route once, for many documents, and
 //!   [`TranslateOptions`] holds what the command's options say.
 //! - **The formats.** [`formats()`] lists them as values, and
-//!   [`formats_json`] as `dmog formats` prints them.
+//!   [`formats_json`] as `dmog formats` prints them; [`parsed_formats`]
+//!   names those whose documents a program can read as their parse.
 //! - **Programs.** [`Program`] compiles an alchemy program and runs it over
 //!   a document, as `dmog run` does; [`canon`], [`format()`], [`check`],
 //!   [`explain`] and [`explain_json`] answer what the commands of those
@@ -49,7 +50,7 @@ mod translation;
 #[doc(hidden)]
 pub mod translate;
 
-pub use formats::{formats, formats_json, FormatInfo};
+pub use formats::{formats, formats_json, parsed_formats, FormatInfo};
 pub use program::{canon, check, explain, explain_json, format, Program, ProgramOptions, Render};
 pub use stack::Abort;
 pub use tabnas_alchemy::shared::{Code, Fail, Limits};

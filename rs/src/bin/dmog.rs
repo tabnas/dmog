@@ -34,18 +34,19 @@
 //! over INPUT, its options the [`ProgramOptions`]; `translate` a
 //! [`Translation`] over INPUT, its options the [`TranslateOptions`]; and
 //! `formats` [`formats_json`]. INPUT is handed to the run as a reader, so
-//! the output is written as it is read. An option the library refuses, a
-//! `--path` that does not parse or a `--grammar` that names no parsed
-//! format, is refused before PROGRAM is read, as a usage error; INPUT the
-//! run cannot read is refused as a file that cannot be read, with any
-//! output it had written.
+//! the output is written as it is read. A bad option is refused before
+//! PROGRAM is read, as a usage error: a `--from` or `--to` that
+//! [`formats`] does not list, or a `--grammar` that [`parsed_formats`]
+//! does not, where the option appears, and a `--path` the library refuses.
+//! INPUT the run cannot read is refused as a file that cannot be read,
+//! with any output it had written.
 
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 use tabnas_dmog::{
-    canon, check, default_limits, explain, formats, formats_json, Code, Fail, Limits, Program,
-    ProgramOptions, Render, Source, TranslateOptions, Translation,
+    canon, check, default_limits, explain, formats, formats_json, parsed_formats, Code, Fail,
+    Limits, Program, ProgramOptions, Render, Source, TranslateOptions, Translation,
 };
 
 /// This crate's version, read from `rs/Cargo.toml`. It MUST equal
@@ -245,7 +246,7 @@ fn bytes(n: &str) -> Result<u64, Exit> {
     })
 }
 
-/// The ids of every format, for a message: `abnf, c, ... or zon`.
+/// Format ids for a message: `abnf, c, ... or zon`.
 fn names(ids: &[String]) -> String {
     match ids.split_last() {
         Some((last, [])) => last.clone(),
@@ -346,12 +347,17 @@ impl RunOptions {
             match args[i].as_str() {
                 "--grammar" => {
                     let name = args.get(i + 1).ok_or_else(usage)?;
-                    ProgramOptions {
-                        grammar: Some(name.clone()),
-                        ..ProgramOptions::default()
+                    let parsed = parsed_formats();
+                    if !parsed.contains(name) {
+                        return Err(Exit {
+                            fail: Fail::input(format!(
+                                "--grammar takes a format whose documents are parsed ({}), not \
+                                 {name:?}",
+                                names(&parsed)
+                            )),
+                            status: 2,
+                        });
                     }
-                    .validate()
-                    .map_err(refused_option)?;
                     grammar = Some(name.clone());
                     i += 2;
                 }
