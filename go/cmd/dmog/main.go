@@ -69,7 +69,7 @@ import (
 
 	alchemy "github.com/tabnas/alchemy/go"
 	at "github.com/tabnas/alchemy/go/translate"
-	"github.com/tabnas/dmog/go/translate"
+	"github.com/tabnas/dmog/go/internal/translate"
 	tt "github.com/tabnas/transduce/go"
 )
 

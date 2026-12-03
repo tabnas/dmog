@@ -66,7 +66,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tabnas/dmog/go/translate"
+	"github.com/tabnas/dmog/go/internal/translate"
 )
 
 // failing is the clauses of the definition a format fails.

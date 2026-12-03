@@ -232,7 +232,7 @@ three components; the fixtures are those of the tabnas/yaml release
 ## The translation matrix
 
 `translate`'s tests (`rs/tests/translate_test.rs`,
-`ts/test/translate.test.ts`, `go/translate/translate_test.go`) run the
+`ts/test/translate.test.ts`, `go/internal/translate/translate_test.go`) run the
 cross product of their corpus into every format: transduce's fixtures and
 JSONTestSuite's documents in every runtime, the grammar notations'
 example grammars in TypeScript's and Go's run and in Rust's release run,
@@ -375,7 +375,7 @@ runs the part. Each runtime reads every document of c's fixtures
 (its `test/spec/*.tsv`, vendored, each once) through the part
 and whole, in the plain mode a host reads C in: Rust's release run
 (`rs/tests/translate_test.rs`, `Format::read` against `tabnas_c::parse`),
-`ts/test/translate.test.ts` and `go/translate/c_part_test.go` (each
+`ts/test/translate.test.ts` and `go/internal/translate/c_part_test.go` (each
 `translate` into JSON against `--whole`). Rust's release run reads every
 Csmith program of c's corpus (`ts/test/csmith-corpus`) too, each after a
 header that declares csmith.h's type names. A program goes through the

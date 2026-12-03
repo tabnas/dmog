@@ -54,7 +54,7 @@ import (
 	tabnasabnf "github.com/tabnas/abnf/go"
 	alchemy "github.com/tabnas/alchemy/go"
 	at "github.com/tabnas/alchemy/go/translate"
-	"github.com/tabnas/dmog/go/translate"
+	"github.com/tabnas/dmog/go/internal/translate"
 	tabnasebnf "github.com/tabnas/ebnf/go"
 	tabnasgbnf "github.com/tabnas/gbnf/go"
 	tabnas "github.com/tabnas/parser/go"
@@ -71,7 +71,7 @@ func vendored(t testing.TB) string {
 	if dir := os.Getenv("DMOG_FIXTURES"); dir != "" {
 		return dir
 	}
-	dir, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures"))
+	dir, err := filepath.Abs(filepath.Join("..", "..", "..", "test", "fixtures"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ type notation struct {
 
 func notationSamples(t testing.TB) notation {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "test", "notation-samples.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "test", "notation-samples.json"))
 	if err != nil {
 		t.Fatalf("cannot read the samples: %v", err)
 	}
