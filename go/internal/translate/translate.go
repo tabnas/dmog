@@ -2,8 +2,8 @@
 
 // Package translate is `dmog translate`: a document in one of the
 // formats whose grammar modules this command carries, written in any of
-// them. It is the Go port of rs/src/translate.rs, and the command
-// (cmd/dmog) and its tests both build on it.
+// them. It is the Go port of rs/src/translate.rs, and the library at the
+// module's root (package dmog) and the tests build on it.
 //
 // Every format's module exports its translation parts: its manifest's
 // translate object (the shapes it reads and writes, the root its render
@@ -193,9 +193,9 @@ func (f *Format) Passes(text string) (*tt.ParserEventSource, *tt.Fail) {
 // PassesFrom is the parser's rule passes over a document read through r, a
 // window of it at a time where the grammar declares Lex.Window; a read that
 // fails, or bytes that are not UTF-8, fail the run where the parse meets
-// them, with the engine's unreadable (Unreadable). The check the module's
-// parse makes first, where it makes one, reads only as far as it needs, and
-// the parser then reads what it read and the rest.
+// them, with the engine's unreadable. The check the module's parse makes
+// first, where it makes one, reads only as far as it needs, and the parser
+// then reads what it read and the rest.
 func (f *Format) PassesFrom(r io.Reader) (*tt.ParserEventSource, *tt.Fail) {
 	if f.passes == nil {
 		return nil, f.noPasses()
@@ -252,7 +252,7 @@ func TextDocument(text string) Document { return Document{whole: text} }
 
 // ReaderDocument is a document read from r, once. A read that fails, or
 // bytes that are not UTF-8, fail the run where they are met, with the
-// engine's unreadable (Unreadable).
+// engine's unreadable.
 func ReaderDocument(r io.Reader) Document { return Document{reader: r} }
 
 // text is the document's text, read whole.
@@ -274,30 +274,10 @@ func (d Document) text() (string, *tt.Fail) {
 
 // cannotRead is a document that could not be read, failed as the engine's
 // unreadable fails a parse from a reader once transduce reports it:
-// INPUT_INVALID, the code and why (Unreadable reads it back).
+// INPUT_INVALID, the code and why, which the command reports as a file it
+// could not read (cmd/dmog's unreadableReason).
 func cannotRead(reason string) *tt.Fail {
 	return tt.InputFail("unreadable: " + reason)
-}
-
-// Unreadable is why a run's document could not be read, where that is why
-// it failed: a read that failed, or bytes that are not UTF-8, which a parse
-// from a reader meets where they are (the engine's unreadable, which
-// transduce reports as INPUT_INVALID, the engine's code before its
-// message), and a document read whole that could not be. A host reports
-// such a document as a file it could not read, not as one that does not
-// parse.
-func Unreadable(f *tt.Fail) (string, bool) {
-	if f == nil || f.Code != tt.CodeInputInvalid {
-		return "", false
-	}
-	reason, ok := strings.CutPrefix(f.Message, "unreadable: ")
-	if !ok {
-		return "", false
-	}
-	if engine, ok := strings.CutPrefix(reason, "the source could not be read: "); ok {
-		return engine, true
-	}
-	return reason, true
 }
 
 // run drives sink with a document's events as the format reads it whole,
@@ -305,16 +285,16 @@ func Unreadable(f *tt.Fail) (string, bool) {
 // its parser's value, walked by transduce's ParserSource, or the tree its
 // module's API reads, walked as the ParserSource walks a parser's value,
 // under the same limits and counts.
-func (f *Format) run(input string, limits tt.Limits, metrics *tt.Metrics, sink tt.Sink) (tt.Flow, *tt.Fail) {
+func (f *Format) run(input string, limits tt.Limits, abort *tt.AbortFlag, metrics *tt.Metrics, sink tt.Sink) (tt.Flow, *tt.Fail) {
 	if f.check != nil {
 		if fail := f.check.text(input); fail != nil {
 			return tt.Continue, fail
 		}
 	}
 	if f.tree == nil {
-		return f.reader(input).Limits(limits).Metrics(metrics).Run(sink)
+		return f.reader(input).Limits(limits).Abort(abort).Metrics(metrics).Run(sink)
 	}
-	guarded := tt.NewGuarded(sink, limits, tt.NewAbortFlag(), metrics)
+	guarded := tt.NewGuarded(sink, limits, abort, metrics)
 	defer guarded.Flush()
 	tree, fail := f.tree(input)
 	if fail != nil {
@@ -887,6 +867,9 @@ type Request struct {
 	// the route for a document the part refuses part way.
 	Whole  bool
 	Limits tt.Limits
+	// Abort stops the run once it is set: the source, the stages and the
+	// programs poll it. Nil for a run nothing stops.
+	Abort *tt.AbortFlag
 }
 
 // Compiled is the composition a request makes, and the program it compiles
@@ -1021,12 +1004,16 @@ func RunCompiled(r *Request, compiled *Compiled, input string, out io.Writer, me
 
 // RunDocument is RunCompiled over a document, which may be a text or a
 // stream (Document). A document that cannot be read fails as one a reader
-// gives up on part way does, with the engine's unreadable (Unreadable).
+// gives up on part way does, with the engine's unreadable.
 func RunDocument(r *Request, compiled *Compiled, d Document, out io.Writer, metrics *tt.Metrics) *tt.Fail {
 	if metrics == nil {
 		metrics = tt.NewMetrics()
 	}
-	f := runOnce(r, compiled, d, out, metrics)
+	abort := r.Abort
+	if abort == nil {
+		abort = tt.NewAbortFlag()
+	}
+	f := runOnce(r, compiled, d, out, abort, metrics)
 	if f != nil && metrics.OutputBytes.Load() > 0 && !f.CommittedOutput {
 		f.Committed()
 	}
@@ -1036,12 +1023,12 @@ func RunDocument(r *Request, compiled *Compiled, d Document, out io.Writer, metr
 // runOnce is RunCompiled's one run: through the transducer part where the
 // source ships one and the whole document is asked, and over the
 // document's value otherwise.
-func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, metrics *tt.Metrics) *tt.Fail {
+func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, abort *tt.AbortFlag, metrics *tt.Metrics) *tt.Fail {
 	if compiled.parsed != nil {
 		// The transducer's route: the document's rule passes through the
 		// part into the program, streamed whatever the grammar, from a
 		// stream through a reader.
-		sink, f := compiled.parsed.program.ParserSink(out, alchemy.RenderDefault, r.Limits, metrics)
+		sink, f := compiled.parsed.program.WithAbort(abort).ParserSink(out, alchemy.RenderDefault, r.Limits, metrics)
 		if f != nil {
 			return f
 		}
@@ -1049,7 +1036,7 @@ func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 		if f != nil {
 			return f
 		}
-		if _, f := r.From.Pruned(source).Limits(r.Limits).Metrics(metrics).Run(sink); f != nil {
+		if _, f := r.From.Pruned(source).Limits(r.Limits).Abort(abort).Metrics(metrics).Run(sink); f != nil {
 			if unfollowed(f) && r.Program == nil {
 				f.Message += wholeHint
 			}
@@ -1058,13 +1045,13 @@ func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 		return nil
 	}
 	if r.Path != nil {
-		return runPath(r, compiled, d, out, metrics)
+		return runPath(r, compiled, d, out, abort, metrics)
 	}
 	input, f := d.text()
 	if f != nil {
 		return f
 	}
-	sink, f := compiled.Program.Sink(out, alchemy.RenderDefault, r.Limits, metrics)
+	sink, f := compiled.Program.WithAbort(abort).Sink(out, alchemy.RenderDefault, r.Limits, metrics)
 	if f != nil {
 		return f
 	}
@@ -1074,7 +1061,7 @@ func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 	if compiled.Composition.Front == at.FrontTree {
 		sink = tt.NewTreeContract(sink)
 	}
-	_, f = r.From.run(input, r.Limits, metrics, sink)
+	_, f = r.From.run(input, r.Limits, abort, metrics, sink)
 	return f
 }
 
@@ -1090,8 +1077,8 @@ func runOnce(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 // grammar's value keeps one, and a second root, a YAML stream's next
 // document, are refused with their codes, and --whole reads such a document
 // whole.
-func runPath(r *Request, compiled *Compiled, d Document, out io.Writer, metrics *tt.Metrics) *tt.Fail {
-	inner, f := compiled.Program.Sink(out, alchemy.RenderDefault, r.Limits, metrics)
+func runPath(r *Request, compiled *Compiled, d Document, out io.Writer, abort *tt.AbortFlag, metrics *tt.Metrics) *tt.Fail {
+	inner, f := compiled.Program.WithAbort(abort).Sink(out, alchemy.RenderDefault, r.Limits, metrics)
 	if f != nil {
 		return f
 	}
@@ -1107,10 +1094,10 @@ func runPath(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 		if f != nil {
 			return f
 		}
-		_, f = r.From.run(input, r.Limits, metrics, scope)
+		_, f = r.From.run(input, r.Limits, abort, metrics, scope)
 		return f
 	}
-	head, f := part.ParserSinkInto(scope, r.Limits, metrics)
+	head, f := part.WithAbort(abort).ParserSinkInto(scope, r.Limits, metrics)
 	if f != nil {
 		return f
 	}
@@ -1118,7 +1105,7 @@ func runPath(r *Request, compiled *Compiled, d Document, out io.Writer, metrics 
 	if f != nil {
 		return f
 	}
-	if _, f := r.From.Pruned(source).Limits(r.Limits).Metrics(metrics).Run(head); f != nil {
+	if _, f := r.From.Pruned(source).Limits(r.Limits).Abort(abort).Metrics(metrics).Run(head); f != nil {
 		if unfollowed(f) && r.Program == nil {
 			f.Message += wholeHint
 		}
@@ -1257,7 +1244,7 @@ func (c *collect) value() (tt.Datum, *tt.Fail) {
 // repeated member keeps its last value, as the grammar's own value does.
 func read(format *Format, input string, limits tt.Limits) (tt.Datum, *tt.Fail) {
 	c := newCollect()
-	if _, f := format.run(input, limits, tt.NewMetrics(), c); f != nil {
+	if _, f := format.run(input, limits, tt.NewAbortFlag(), tt.NewMetrics(), c); f != nil {
 		return tt.Datum{}, f
 	}
 	return c.value()
