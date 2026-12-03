@@ -430,8 +430,9 @@ each format to two clauses:
   within the runtime's bound of what it holds over the document: 1.25
   times it in Rust, 1.5 times in TypeScript and Go. Each runtime measures
   what it can without a dependency: Rust in process, a counting global
-  allocator over `translate::run_document`, the call the binary makes, per
-  thread, with the document made as it is read; TypeScript the command
+  allocator over `translate::run_document`, the run the binary makes
+  through the library's `Translation::run`, per thread, with the
+  document made as it is read; TypeScript the command
   with a preload (`ts/test/streaming-memory.ts`) that samples the live
   heap, less the code V8 has compiled, and the buffers outside it as the
   command reads and writes (V8's peak resident set follows what the parts

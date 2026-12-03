@@ -1,5 +1,9 @@
-//! `dmog translate`: a document in one of the formats whose grammar
-//! packages this command carries, written in any of them.
+//! Internal: the translation this crate's API runs. It is public only for
+//! this crate's tests, and none of it is the library's API, which is
+//! [`crate::Translation`] and the items beside it at the crate root.
+//!
+//! A document in one of the formats whose grammar packages this crate
+//! carries, written in any of them.
 //!
 //! Every format's package exports its translation parts: its manifest's
 //! `translate` object (the shapes it reads and writes, the root its render
@@ -53,12 +57,13 @@ use std::sync::{Arc, OnceLock};
 use tabnas_alchemy::shared::{CsvOptions, JoinOut, JsonOptions, Renderers, TableSink, TextOut};
 use tabnas_alchemy::translate::{
     compose, compose_parsed, compose_program, compose_program_parsed, Alc, Composition, Descriptor,
-    Front, Options, Part, PartText, Render, Root, Shape,
+    Front, Options, Part, PartText,
 };
 use tabnas_alchemy::{Input, Output, Program, Source};
 use tabnas_transduce::{
     capability, walk_datum, AbortFlag, Code, Datum, DatumBuilder, Duplicates, Fail, Flow, Guarded,
-    JsonEvent, Limits, Metrics, ParserEventSource, ParserSource, Segment, Sink, TreeContract,
+    JsonEvent, Limits, Metrics, ParserEventSource, ParserSink, ParserSource, Segment, Sink,
+    TreeContract,
 };
 
 /// The renderers every program this command compiles is lowered onto:
@@ -885,13 +890,33 @@ pub fn run_document(
     out: Box<dyn Write + Send>,
     metrics: Arc<Metrics>,
 ) -> Result<(), Fail> {
-    run_once(request, compiled, document, out, metrics.clone()).map_err(|fail| {
-        if Metrics::get(&metrics.output_bytes) > 0 && !fail.committed_output {
-            fail.committed()
-        } else {
-            fail
-        }
-    })
+    run_document_with_abort(request, compiled, document, out, metrics, &AbortFlag::new())
+}
+
+/// [`run_document`], stopped with `ABORTED` once `abort` is set: the
+/// source reads the flag between parse steps, and every program of the run
+/// as its functions run.
+pub fn run_document_with_abort(
+    request: &Request<'_>,
+    compiled: &Compiled,
+    document: Document<'_>,
+    out: Box<dyn Write + Send>,
+    metrics: Arc<Metrics>,
+    abort: &AbortFlag,
+) -> Result<(), Fail> {
+    run_once(request, compiled, document, out, metrics.clone(), abort)
+        .map_err(|fail| committed(fail, &metrics))
+}
+
+/// `fail`, marked as after output where bytes had reached the writer: a
+/// failure the source found (bad input after the rows) knows nothing of the
+/// output, and the writer's count does.
+pub(crate) fn committed(fail: Fail, metrics: &Metrics) -> Fail {
+    if Metrics::get(&metrics.output_bytes) > 0 && !fail.committed_output {
+        fail.committed()
+    } else {
+        fail
+    }
 }
 
 /// [`run_document`]'s one run: through the transducer part where the
@@ -903,6 +928,7 @@ fn run_once(
     document: Document<'_>,
     out: Box<dyn Write + Send>,
     metrics: Arc<Metrics>,
+    abort: &AbortFlag,
 ) -> Result<(), Fail> {
     let Compiled {
         composition,
@@ -913,14 +939,22 @@ fn run_once(
         // The transducer's route: the document's rule passes through the
         // part into the program, streamed whatever the grammar, from a file
         // or a stream through a reader.
-        let sink = part.parser_sink(out, None, &request.limits, metrics.clone())?;
-        return run_passes(request, document, sink, metrics);
+        let sink = part.with_abort(abort.clone()).parser_sink(
+            out,
+            None,
+            &request.limits,
+            metrics.clone(),
+        )?;
+        return run_passes(request, document, sink, metrics, abort);
     }
     if let Some(path) = &request.path {
-        return run_path(request, program, path, document, out, metrics);
+        return run_path(request, program, path, document, out, metrics, abort);
     }
     let text = text_of(document)?;
-    let sink = program.sink(out, None, &request.limits, metrics.clone())?;
+    let sink =
+        program
+            .with_abort(abort.clone())
+            .sink(out, None, &request.limits, metrics.clone())?;
     // The source's events reach a tree's render as the source made them,
     // so a stream that is no tree's is refused in front of it rather than
     // written half way.
@@ -928,7 +962,7 @@ fn run_once(
         Front::Tree => Box::new(TreeContract::new(sink)),
         _ => sink,
     };
-    source(request.from, &text, &request.limits, metrics, sink).0?;
+    source(request.from, &text, &request.limits, metrics, abort, sink).0?;
     Ok(())
 }
 
@@ -951,8 +985,12 @@ fn run_path(
     document: Document<'_>,
     out: Box<dyn Write + Send>,
     metrics: Arc<Metrics>,
+    abort: &AbortFlag,
 ) -> Result<(), Fail> {
-    let inner = program.sink(out, None, &request.limits, metrics.clone())?;
+    let inner =
+        program
+            .with_abort(abort.clone())
+            .sink(out, None, &request.limits, metrics.clone())?;
     let scope: Box<dyn Sink + Send> = Box::new(TreeContract::new(AtPath::new(path, inner)));
     let part = match request.whole {
         true => None,
@@ -960,53 +998,78 @@ fn run_path(
     };
     match part {
         Some(part) => {
-            let head = part.parser_sink_into(scope, &request.limits, metrics.clone())?;
-            run_passes(request, document, head, metrics)
+            let head = part.with_abort(abort.clone()).parser_sink_into(
+                scope,
+                &request.limits,
+                metrics.clone(),
+            )?;
+            run_passes(request, document, head, metrics, abort)
         }
         None => {
             let text = text_of(document)?;
-            source(request.from, &text, &request.limits, metrics, scope).0?;
+            source(request.from, &text, &request.limits, metrics, abort, scope).0?;
             Ok(())
         }
     }
 }
 
-/// The document's rule passes, from a file or a stream through a reader,
-/// pushed into `head`, the engine's arrays emptied behind the stream where
-/// transduce verifies the grammar alike pruned and not. A refusal of a
-/// document the part cannot follow names `--whole`, where no program
-/// stands in the source's place.
+/// [`stream_passes`] over the request's source. A refusal of a document the
+/// part cannot follow names `--whole`, where no program stands in the
+/// source's place.
 fn run_passes(
     request: &Request<'_>,
     document: Document<'_>,
-    head: Box<dyn tabnas_transduce::ParserSink + Send>,
+    head: Box<dyn ParserSink + Send>,
     metrics: Arc<Metrics>,
+    abort: &AbortFlag,
+) -> Result<(), Fail> {
+    stream_passes(
+        request.from,
+        document,
+        head,
+        &request.limits,
+        metrics,
+        abort,
+    )
+    .map_err(|mut fail| {
+        if unfollowed(&fail) && request.program.is_none() {
+            fail.message.push_str(WHOLE);
+        }
+        fail
+    })
+}
+
+/// The rule passes of `document` parsed as `format`, from a text, a file or
+/// a stream through a reader, pushed into `head`, the engine's arrays
+/// emptied behind the stream where transduce verifies the grammar alike
+/// pruned and not, and the parse stopped once `abort` is set.
+pub fn stream_passes(
+    format: &Format,
+    document: Document<'_>,
+    head: Box<dyn ParserSink + Send>,
+    limits: &Limits,
+    metrics: Arc<Metrics>,
+    abort: &AbortFlag,
 ) -> Result<(), Fail> {
     let passes = match document {
-        Document::Text(text) => request.from.passes(text),
+        Document::Text(text) => format.passes(text),
         Document::File(path) => {
             #[cfg(test)]
             READ_THROUGH_A_READER.with(|read| read.borrow_mut().push(path.into()));
             std::fs::File::open(path)
                 .map_err(cannot_read)
-                .and_then(|file| request.from.passes_from(Box::new(file)))
+                .and_then(|file| format.passes_from(Box::new(file)))
         }
-        Document::Reader(reader) => request.from.passes_from(reader),
+        Document::Reader(reader) => format.passes_from(reader),
     }?;
-    request
-        .from
+    format
         .pruned(passes)
-        .limits(request.limits.clone())
+        .limits(limits.clone())
         .metrics(metrics)
+        .abort(abort.clone())
         .run_boxed(head)
         .0
         .map(|_| ())
-        .map_err(|mut fail| {
-            if unfollowed(&fail) && request.program.is_none() {
-                fail.message.push_str(WHOLE);
-            }
-            fail
-        })
 }
 
 /// A document's text, read whole: a file's, or a stream's to its end.
@@ -1224,22 +1287,25 @@ fn source<S: Sink + Send + 'static>(
     input: &str,
     limits: &Limits,
     metrics: Arc<Metrics>,
+    abort: &AbortFlag,
     sink: S,
 ) -> (Result<Flow, Fail>, S) {
     match format.reader {
         Reader::Parser(parsing) => (parsing.events)(input)
             .limits(limits.clone())
             .metrics(metrics)
+            .abort(abort.clone())
             .run_owned(sink),
         Reader::Checked(check, parsing) => match (check.text)(input) {
             Err(refused) => (Err(refused), sink),
             Ok(()) => (parsing.events)(input)
                 .limits(limits.clone())
                 .metrics(metrics)
+                .abort(abort.clone())
                 .run_owned(sink),
         },
         Reader::Tree(read) | Reader::ParsedTree(_, read) => {
-            let mut guarded = Guarded::new(sink, limits, AbortFlag::new(), metrics);
+            let mut guarded = Guarded::new(sink, limits, abort.clone(), metrics);
             let outcome = read(input).and_then(|tree| match walk_datum(&tree, &mut guarded)? {
                 Flow::Continue => guarded.event(JsonEvent::End),
                 Flow::Stop => Ok(Flow::Stop),
@@ -1252,7 +1318,14 @@ fn source<S: Sink + Send + 'static>(
 /// A document read whole with a format's grammar, as a value. A repeated
 /// member keeps its last value, as the grammar's own value does.
 fn read(format: &Format, input: &str, limits: &Limits) -> Result<Datum, Fail> {
-    let (outcome, collect) = source(format, input, limits, Metrics::new(), Collect::new());
+    let (outcome, collect) = source(
+        format,
+        input,
+        limits,
+        Metrics::new(),
+        &AbortFlag::new(),
+        Collect::new(),
+    );
     outcome?;
     collect.take()
 }
@@ -1320,72 +1393,6 @@ fn path_text(path: &[Segment]) -> String {
                 value: *i as f64,
                 lexeme: Some(i.to_string().into()),
             },
-        })
-        .collect();
-    Datum::Array(items).to_string()
-}
-
-/// The registry as JSON, one object per format, for `dmog formats`:
-/// its id, the shapes it reads and writes, the root its render needs, its
-/// schema, why its documents are read whole where it says (`whole`, null
-/// where it does not), its parts' entries, and its loss sentences.
-pub fn formats_json() -> String {
-    let shape = |s: &Shape| {
-        Datum::String(
-            match s {
-                Shape::Tree => "tree",
-                Shape::Records => "records",
-            }
-            .into(),
-        )
-    };
-    let text = |s: &str| Datum::String(s.into());
-    let items: Vec<Datum> = formats()
-        .iter()
-        .map(|f| {
-            let p = &f.part;
-            let fields: [(&str, Datum); 11] = [
-                ("id", text(&p.id)),
-                ("reads", Datum::Array(p.reads.iter().map(shape).collect())),
-                ("writes", shape(&p.writes)),
-                (
-                    "root",
-                    text(match p.root {
-                        Root::Object => "object",
-                        Root::Array => "array",
-                        Root::Any => "any",
-                    }),
-                ),
-                ("schema", p.schema.as_deref().map_or(Datum::Null, text)),
-                ("whole", p.whole.as_deref().map_or(Datum::Null, text)),
-                (
-                    "lift",
-                    p.lift.as_ref().map_or(Datum::Null, |a| text(&a.entry)),
-                ),
-                (
-                    "embed",
-                    p.embed.as_ref().map_or(Datum::Null, |a| text(&a.entry)),
-                ),
-                (
-                    "render",
-                    text(match &p.render {
-                        Render::Alc(a) => &a.entry,
-                        Render::Json => "json",
-                        Render::Csv => "csv",
-                    }),
-                ),
-                (
-                    "transduce",
-                    f.transducer
-                        .as_ref()
-                        .map_or(Datum::Null, |a| text(&a.entry)),
-                ),
-                (
-                    "loss",
-                    Datum::Array(p.loss.iter().map(|l| text(l)).collect()),
-                ),
-            ];
-            Datum::Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
         })
         .collect();
     Datum::Array(items).to_string()
