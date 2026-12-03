@@ -17,7 +17,7 @@ export { Code, Fail, Limits }
 // admin/publish.sh rewrites both, and test/version.test.ts fails the build
 // if they drift. Mirrors `const VERSION` in go/cmd/dmog/main.go and
 // `VERSION` in rs/src/bin/dmog.rs.
-export const VERSION = '0.3.2'
+export const VERSION = '0.4.0'
 
 export type Source = { name: string; text: string }
 
