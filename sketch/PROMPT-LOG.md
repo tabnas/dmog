@@ -14,3 +14,15 @@ Answers to the agent's two questions, as selected:
 Comment gate: Separate PR after (Recommended)
 Domain: dmog.tabnas.dev (Recommended)
 ```
+
+## 2026-12-03 12:34 UTC, Claude Code, session_01U3n7wV5eyq9QX6p1sJ4jWr
+
+```
+is the alchemy-0 deliverable done
+```
+
+## 2026-12-03 12:53 UTC, Claude Code, session_01U3n7wV5eyq9QX6p1sJ4jWr
+
+```
+let's start a new deliverable dmog-0; currently tabnas/dmog is just a rest cmd line utility correct? develop a plan to offer the functionality of dmog also as a library in ts,go,rs. Note: this is not a tabnas plugin, these are libraries that use tabnas. the dmog dmc line, in rust, is still one of the outputs of this repo, so remains a core result- but it does need to be refactored to use the dmog rust library, as a demonstration of how to use it. review the code and report on how much of the above is correct or incorrect, and comment on this goal
+```
