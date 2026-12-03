@@ -7,8 +7,9 @@
 //! a failure by its code, by its message where the case gives one, and by
 //! what was written before it: the case's `partial`, or nothing. Then what
 //! a case cannot say: an `Abort` stops a run before it starts and while it
-//! runs, the options are refused before anything compiles, and the
-//! formats are their JSON.
+//! runs, a compiled translation serves several threads at once, the
+//! options are refused before anything compiles, and the formats are their
+//! JSON.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -365,6 +366,29 @@ fn an_abort_stops_a_run_before_it_starts_and_while_it_runs() {
             "{what}: the run stopped before the end"
         );
     }
+}
+
+/// A translation or a program compiled once serves runs on many threads at
+/// once.
+#[test]
+fn what_is_compiled_runs_on_many_threads_at_once() {
+    fn shared<T: Send + Sync>() {}
+    shared::<Translation>();
+    shared::<Program>();
+    shared::<Abort>();
+    let translation = Translation::new(TranslateOptions::new("yaml", "json")).expect("compiles");
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..4)
+            .map(|i| {
+                let translation = &translation;
+                scope.spawn(move || translation.run_str(&format!("a: {i}\n")))
+            })
+            .collect();
+        for (i, run) in runs.into_iter().enumerate() {
+            let written = run.join().expect("the run returns").expect("translates");
+            assert_eq!(written, format!("{{\"a\":{i}}}\n"));
+        }
+    });
 }
 
 /// What a command line could get wrong is refused before anything is
