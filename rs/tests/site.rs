@@ -54,6 +54,10 @@ const SECTIONS: [Section; 4] = [
                 name: "Scripting",
                 blurb: "Use dmog from a script: read its failures and its exit statuses.",
             },
+            Group {
+                name: "Using the libraries",
+                blurb: "Call dmog from a program of your own, in TypeScript, Go, or Rust.",
+            },
         ],
     },
     Section {
@@ -1259,10 +1263,18 @@ fn every_example_is_run_or_says_why_not() {
     );
 }
 
+/// The package READMEs a registry shows, which quote files as the pages do.
+const READMES: [&str; 3] = ["ts/README.md", "go/README.md", "rs/README.md"];
+
 #[test]
 fn every_quote_is_the_file_it_names() {
-    for page in site().pages.iter() {
-        for fence in fences(&page.markdown) {
+    let pages = site()
+        .pages
+        .iter()
+        .map(|p| (p.origin.clone(), p.markdown.clone()));
+    let readmes = READMES.map(|path| (path.to_string(), read(&root().join(path))));
+    for (origin, markdown) in pages.chain(readmes) {
+        for fence in fences(&markdown) {
             let Some(path) = fence
                 .directive
                 .as_deref()
@@ -1277,8 +1289,7 @@ fn every_quote_is_the_file_it_names() {
                 lines
                     .windows(want.len().max(1))
                     .any(|w| w == want.as_slice()),
-                "{}: the fence after quote {path} is not a run of its lines",
-                page.origin
+                "{origin}: the fence after quote {path} is not a run of its lines"
             );
         }
     }

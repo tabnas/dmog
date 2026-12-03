@@ -3,7 +3,7 @@ title: Failures
 description: The failure object dmog writes on standard error, every failure code, and the exit status each one gives.
 order: 30
 ---
-A command that fails writes one JSON object on standard error, on one line, and exits with a status other than 0. Standard output then holds what was written before the failure, which may be nothing.
+A command that fails writes one JSON object on standard error, on one line, and exits with a status other than 0. Standard output then holds what was written before the failure, which may be nothing. A library returns the same failure as a value, with the same fields and codes, and no exit status: see [The libraries](/reference/library.html#failures).
 
 ## The failure object
 

@@ -50,4 +50,4 @@ $ printf '{"ok":true}' | dmog translate --from json --to yaml -
 
 If the shell cannot find `dmog`, the directory it was installed into is not on your `PATH`.
 
-All three builds are published together, at one version. For what each build needs and how they differ, see [The three builds](/reference/builds.html).
+All three builds are published together, at one version. For what each build needs and how they differ, see [The three builds](/reference/builds.html). To call dmog from a program of your own, add its package to the program's project instead, as [Use the TypeScript library](/how-to/use-the-typescript-library.html), [Use the Go library](/how-to/use-the-go-library.html), and [Use the Rust library](/how-to/use-the-rust-library.html) show.

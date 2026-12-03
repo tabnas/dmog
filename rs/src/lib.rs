@@ -76,3 +76,8 @@ impl Source {
 pub fn default_limits() -> Limits {
     Limits::default()
 }
+
+/// The README's examples, which `cargo test --doc` runs.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

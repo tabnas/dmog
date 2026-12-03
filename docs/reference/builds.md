@@ -1,9 +1,9 @@
 ---
 title: The three builds
-description: The TypeScript, Go, and Rust builds of dmog, what each needs, and where each is published.
+description: The TypeScript, Go, and Rust builds of dmog, what each needs, where each is published, and the library each package holds.
 order: 40
 ---
-dmog is built in three languages. Each build installs a command named `dmog` that takes the same command line and reads and writes the same formats.
+dmog is built in three languages. Each build installs a command named `dmog` that takes the same command line and reads and writes the same formats. Each build's package is also a library, which its command is built on, and which [The libraries](/reference/library.html) describes.
 
 | Build | Package | Needs | Install |
 |---|---|---|---|
@@ -13,7 +13,7 @@ dmog is built in three languages. Each build installs a command named `dmog` tha
 
 ## Versions
 
-The three builds are released together, at one version number. This documentation describes version {{version}}.
+The three builds are released together, at one version number, with their libraries. This documentation describes version {{version}}.
 
 ## What is the same
 

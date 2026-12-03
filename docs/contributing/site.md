@@ -96,6 +96,15 @@ Three comments before a fence change what the tests do with it:
 - `skip REASON` excuses a fence from being run. The reason names what
   keeps the test away, such as an install or the reader's own files.
 
+`every_quote_is_the_file_it_names` holds every `quote` fence, in the
+pages and in the package READMEs alike. A guide to a library quotes
+files that the build's own tests run: `ts/test/examples/*.mts`, which
+`ts/test/examples.test.ts` runs and holds to their `Output` comments;
+the `Example` functions of `go/example_test.go`; and
+`rs/tests/library_examples/`, which `rs/tests/library_examples_test.rs`
+calls. The example in `rs/README.md` is a doc test, which `rs/src/lib.rs`
+takes in from that file.
+
 `every_example_is_run_or_says_why_not` fails on a fence in a tutorial, a
 how-to guide, or the reference that is neither a `console` fence nor
 under one of these comments. A fence with no language is exempt.

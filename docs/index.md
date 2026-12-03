@@ -1,6 +1,6 @@
 ---
 title: translate a document between data formats
-description: dmog translates a document from any of 22 data formats into any other as it reads, and runs alchemy programs over JSON documents. The same command ships in TypeScript, Go, and Rust.
+description: dmog translates a document from any of 22 data formats into any other as it reads, and runs alchemy programs over JSON documents. The same command, and the library it is built on, ship in TypeScript, Go, and Rust.
 ---
 <section class="intro">
 <span class="word">dmog</span>
@@ -40,11 +40,15 @@ dmog is one command with three builds. Each needs its own runtime:
 
 For more information, see [Install dmog](/how-to/install.html).
 
+## Call it from a program
+
+Each build's package is also a library, which a program can call to translate a document or run a program without starting the command. See [Use the TypeScript library](/how-to/use-the-typescript-library.html), [Use the Go library](/how-to/use-the-go-library.html), or [Use the Rust library](/how-to/use-the-rust-library.html).
+
 ## The documentation
 
 The documentation is in four parts:
 
 - [Tutorials](/tutorials/). Lessons that take you from nothing to a working translation, and to a first program.
-- [How-to guides](/how-to/). Recipes for one task each, such as translating part of a document or reading a failure in a script.
-- [Reference](/reference/). The commands, their options, every format, and every failure, stated in full.
+- [How-to guides](/how-to/). Recipes for one task each, such as translating part of a document, reading a failure in a script, or calling dmog from a program.
+- [Reference](/reference/). The commands, their options, every format, every failure, and the libraries, stated in full.
 - [Explanation](/explanation/). How dmog is put together, and why it streams.

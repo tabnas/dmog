@@ -101,12 +101,13 @@ fi
 phase "gate: fmt" "${FMT[@]}" fmt --check
 phase "gate: build" "${CARGO[@]}" build ${LOCKED[@]+"${LOCKED[@]}"} --all-targets
 phase "gate: test" "${CARGO[@]}" test ${LOCKED[@]+"${LOCKED[@]}"} --all-targets
+# `--all-targets` leaves out the doc tests: the library's examples and the
+# README's.
+phase "gate: doc tests" "${CARGO[@]}" test ${LOCKED[@]+"${LOCKED[@]}"} --doc
 # The cross product of every format's own fixture corpus and the grammar
 # notations' example grammars (tests/translate_test.rs, ignored in a debug
 # run): about 84,000 pairs, minutes in release.
 phase "gate: the formats' fixtures, every format into every other (release)" \
   "${CARGO[@]}" test ${LOCKED[@]+"${LOCKED[@]}"} --release --test translate_test -- --ignored --nocapture
-# No `test --doc`: the crate is a binary with no library target, which
-# cargo refuses to doc-test.
 phase "gate: clippy" "${CARGO[@]}" clippy ${LOCKED[@]+"${LOCKED[@]}"} --all-targets --all-features -- -D warnings
 echo "gate: green"
