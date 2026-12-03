@@ -2,3 +2,6 @@
 # byte for byte on every platform, as the repositories they come from hold
 # them, and kept out of the language statistics.
 test/fixtures/** -text linguist-vendored
+# The prompt log only grows: two branches that each appended an entry
+# keep both (DEV-PROCESS.md, "The prompt log").
+sketch/PROMPT-LOG.md merge=union

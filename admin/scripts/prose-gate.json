@@ -1,0 +1,57 @@
+{
+  "pages": [
+    "README.md",
+    "ts/README.md",
+    "go/README.md",
+    "rs/README.md",
+    "docs/*.md",
+    "docs/tutorials/*.md",
+    "docs/how-to/*.md",
+    "docs/reference/*.md",
+    "docs/explanation/*.md",
+    "docs/contributing/*.md"
+  ],
+  "tutorials": [
+    "docs/tutorials/first-translation.md",
+    "docs/tutorials/first-program.md"
+  ],
+  "contributor": [
+    "README.md",
+    "docs/contributing/*.md"
+  ],
+  "links": [
+    "README.md",
+    "ts/README.md",
+    "go/README.md",
+    "rs/README.md",
+    "AGENTS.md",
+    "ADR.md",
+    "STYLE-GUIDE.md",
+    "docs/contributing/*.md",
+    "admin/**/*.md"
+  ],
+  "skip": [
+    "node_modules",
+    ".git",
+    "sketch",
+    "target",
+    "dist",
+    "dist-test",
+    "test/fixtures"
+  ],
+  "names": [
+    {
+      "pattern": "\\bDmog\\b",
+      "spelled": "dmog"
+    },
+    {
+      "pattern": "\\bTabnas\\b",
+      "spelled": "tabnas"
+    },
+    {
+      "pattern": "\\bAlchemy\\b",
+      "spelled": "alchemy"
+    }
+  ],
+  "internal": []
+}
