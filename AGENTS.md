@@ -105,7 +105,7 @@ to 16 MiB before it wrote a byte, which the streaming gate found.
 
 | Path | What it is |
 |---|---|
-| `ts/` | `@tabnas/dmog`: the library (`ts/src/index.ts`, its asynchronous functions on a pool of worker threads), the `dmog` bin, their tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
+| `ts/` | `@tabnas/dmog`: the library (`ts/src/index.ts`, its asynchronous functions on a pool of worker threads), the `dmog` bin on it, their tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
 | `go/` | `github.com/tabnas/dmog/go`: the `dmog` command and its tests |
 | `go/e2e/` | the tests of alchemy's programs in Go: test files only, alchemy's exported API composed with transduce and render |
 | `rs/` | `tabnas-dmog`: the `dmog` binary and its tests, and the tests of alchemy's programs (`rs/tests/common/` composes the three) |

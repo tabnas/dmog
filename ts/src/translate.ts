@@ -242,24 +242,9 @@ function textOf(document: Document): string {
 
 // A document that could not be read, failed as the engine's `unreadable`
 // fails a parse from a reader once transduce reports it: `INPUT_INVALID`,
-// the code and why (`unreadable` reads it back).
+// the code and why.
 function cannotRead(reason: string): Fail {
   return Fail.input(`unreadable: ${reason}`)
-}
-
-// Why a run's document could not be read, where that is why it failed: a
-// read that failed, or bytes that are not UTF-8, which a parse from a
-// reader meets where they are (the engine's `unreadable`, which transduce
-// reports as `INPUT_INVALID`, the engine's code before its message), and
-// a file read whole that could not be. A host reports such a document as a
-// file it could not read, not as one that does not parse.
-export function unreadable(err: unknown): string | undefined {
-  if (!isFail(err) || 'INPUT_INVALID' !== err.code) return undefined
-  const prefix = 'unreadable: '
-  if (!err.message.startsWith(prefix)) return undefined
-  const reason = err.message.slice(prefix.length)
-  const engine = 'the source could not be read: '
-  return reason.startsWith(engine) ? reason.slice(engine.length) : reason
 }
 
 // A document's events, as a format reads it: the builder transduce's
@@ -361,7 +346,7 @@ export class Format {
   // The parser's rule passes over a document read through `reader`, a
   // window of it at a time where the grammar declares `lex.window`; a read
   // that fails, or bytes that are not UTF-8, fail the run where the parse
-  // meets them, with the engine's `unreadable` (`unreadable`). The check
+  // meets them, with the engine's `unreadable`. The check
   // the package's parse makes first runs in the parser's own `parseReader`
   // (json5's, which reads only as far as the check needs before the parse
   // reads on; proto's, which counts the nesting as the parse reads).
@@ -706,8 +691,8 @@ export function runCompiled(
 
 // `runCompiled` over a document, which may be a file or a stream
 // (`Document`). A document that cannot be read fails as one a reader gives
-// up on part way does, with the engine's `unreadable` (`unreadable`).
-// `abort` stops the run with `ABORTED`.
+// up on part way does, with the engine's `unreadable`. `abort` stops the
+// run with `ABORTED`.
 export function runDocument(
   request: Request,
   compiled: Compiled,
