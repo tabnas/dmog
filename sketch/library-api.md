@@ -12,7 +12,10 @@ once the libraries exist.
   TypeScript `camelCase`.
 - **The library never touches the process.** It does not exit, read the
   environment, use standard input, output or error, or handle signals.
-  Those belong to the command.
+  Those belong to the command. One format's package is the exception, in
+  every build: PGN's parser, when it is built, reads `NO_COLOR` and
+  whether standard output is a terminal, to decide whether its messages
+  carry colour (tabnas/chess, `colourActive` in Go, and its twins).
 - **Every failure is alchemy's `Fail`.** It has the code, the message, and
   the path, limit, row and column where they apply, and it says whether
   output was already written. Each library re-exports `Fail` and `Code`.

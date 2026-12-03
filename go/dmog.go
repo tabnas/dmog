@@ -20,8 +20,10 @@
 // code, its message, where it was found, and whether output had already
 // been written. A run whose context ends stops with CodeAborted. The
 // defaults are the command's, and a nil Limits is DefaultLimits. The
-// package never touches the process: it reads no environment and no
-// standard stream, handles no signal, and never exits.
+// package opens no file, reads no standard stream, handles no signal, and
+// never exits. One format's package looks at the process: PGN's parser,
+// when it is built, reads NO_COLOR and whether standard output is a
+// terminal, to decide whether its messages carry colour.
 package dmog
 
 import (
