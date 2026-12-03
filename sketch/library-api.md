@@ -66,6 +66,7 @@ once the libraries exist.
 |---|---|---|---|
 | The formats | `formats() -> Vec<FormatInfo>` | `Formats() []FormatInfo` | `formats(): FormatInfo[]` |
 | As `dmog formats` prints them | `formats_json() -> String` | `FormatsJSON() string` | `formatsJson(): string` |
+| The formats a program's `grammar` takes | `parsed_formats() -> Vec<String>` | `ParsedFormats() []string` | `parsedFormats(): string[]` |
 
 ## Translation
 
@@ -111,7 +112,7 @@ stack. That is why the reader and the writer are `Send + 'static`.
 type TranslateOptions struct {
     From, To string
     Path     string  // "" for the whole document
-    Key      string  // "" for the default
+    Key      *string // nil for the default; "" is the empty key
     With     *Source
     Whole    bool
     Limits   *Limits // nil for DefaultLimits()
@@ -270,3 +271,21 @@ case gives one, its `message`. The options use the field names above,
 with `max_output_bytes` for the one limit a case may set. The outputs
 are what the command writes for the same input today. A case whose
 output differs between the builds is a defect, not a case to leave out.
+
+## Where the builds differ
+
+These differences are known and accepted:
+- **Extra helpers.** Rust adds `Source::new`, `Abort::is_aborted`,
+  `Default` for `ProgramOptions`, and `validate()` on both option
+  types, which checks the options without compiling. Go re-exports
+  alchemy's code constants, since a type alias does not bring them.
+- **Failure messages for a bad option.**
+  - Rust's library keeps the command's wording (`--from takes ...`).
+  - Go's names the field (`TranslateOptions.From takes ...`).
+  - The command's own messages are the same in every build.
+  - Messages from inside the translation name the command's options
+    (`--whole`, `--path`) in every build. That gap stays open.
+- **Output written before a failure.**
+  - Go's `RunString` returns it beside the failure.
+  - Rust's `run_str` returns only the failure.
+  - In every build, the failure says whether output was written.
