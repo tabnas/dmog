@@ -154,6 +154,7 @@ fn differs(case: &Value, outcome: Result<String, Fail>, written: Option<&str>) -
         }
         (Err(fail), None, Some(want)) => {
             let partial = want.get("partial").and_then(Value::as_str).unwrap_or("");
+            let wrote_before = !partial.is_empty();
             if fail.code.as_str() != want["code"] {
                 Some(format!("failed {fail:?}, not with {}", want["code"]))
             } else if want
@@ -161,7 +162,7 @@ fn differs(case: &Value, outcome: Result<String, Fail>, written: Option<&str>) -
                 .is_some_and(|message| message.as_str() != Some(fail.message.as_str()))
             {
                 Some(format!("failed {fail:?}, not with {}", want["message"]))
-            } else if fail.committed_output != !partial.is_empty() {
+            } else if fail.committed_output != wrote_before {
                 Some(format!("failed {fail:?}, after {partial:?}"))
             } else if written.is_some_and(|written| written != partial) {
                 Some(format!(
