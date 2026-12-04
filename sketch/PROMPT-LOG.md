@@ -69,3 +69,9 @@ Fix them
 ```
 done, check the About box
 ```
+
+## 2026-12-04 10:32 UTC, Claude Code, session_01U3n7wV5eyq9QX6p1sJ4jWr
+
+```
+ensure all the tabnas repos that contain published packages, have the same badges as https://github.com/tabnas/parser and also add a badge for the rust crate
+```
