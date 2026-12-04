@@ -51,3 +51,15 @@ TS async: Async from the start
 ```
 Start, you have permission to or and merge; keep going to completion
 ```
+
+## 2026-12-04 02:57 UTC, Claude Code, session_01U3n7wV5eyq9QX6p1sJ4jWr
+
+```
+Are the docs and GitHub pages uptodate?
+```
+
+## 2026-12-04 04:20 UTC, Claude Code, session_01U3n7wV5eyq9QX6p1sJ4jWr
+
+```
+Fix them
+```
