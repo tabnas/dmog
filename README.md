@@ -1,5 +1,13 @@
 # dmog
 
+<!-- tabnas-badges -->
+[![npm](https://tabnas.github.io/status/badges/dmog-npm.svg)](https://www.npmjs.com/package/@tabnas/dmog)
+[![CI](https://github.com/tabnas/dmog/actions/workflows/ci.yml/badge.svg)](https://github.com/tabnas/dmog/actions/workflows/ci.yml)
+[![go](https://tabnas.github.io/status/badges/dmog-go.svg)](https://pkg.go.dev/github.com/tabnas/dmog/go)
+[![crates.io](https://tabnas.github.io/status/badges/dmog-crate.svg)](https://crates.io/crates/tabnas-dmog)
+[![tabnas standard](https://tabnas.github.io/status/badges/dmog-standard.svg)](https://tabnas.github.io/status/)
+<!-- /tabnas-badges -->
+
 `dmog` (data mogrify) translates a document from one data format into
 another as it reads it, and runs programs in the
 [alchemy](https://github.com/tabnas/alchemy) language over JSON
