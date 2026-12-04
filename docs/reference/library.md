@@ -33,7 +33,7 @@ A translation is compiled from its options once, and then runs over any number o
 | `--whole` | `whole` | `Whole` | `whole` | false |
 | `--max-output-bytes N` | `limits` | `Limits` | `limits` | the limits under [Defaults](#defaults) |
 
-`with` takes a source: a program's name, which its failures cite, and its text. An empty key is a key. In Go, `Path` is empty for the whole document, and `Key`, `With`, and `Limits` are pointers, `nil` for the default. In Rust, `TranslateOptions::new(from, to)` sets every other field to its default, and `path`, `key`, and `with` are `Option`s.
+The options are a `TranslateOptions` in every build. `with` takes a source: a program's name, which its failures cite, and its text. An empty key is a key. In Go, `Path` is empty for the whole document, and `Key`, `With`, and `Limits` are pointers, `nil` for the default. In Rust, `TranslateOptions::new(from, to)` sets every other field to its default, and `path`, `key`, and `with` are `Option`s.
 
 | Call | TypeScript | Go | Rust |
 |---|---|---|---|
@@ -56,7 +56,7 @@ A translation is compiled from its options once, and then runs over any number o
 | `dmog explain` | `explain(source)` | `Explain(source)` | `explain(&source)` |
 | none: the plan report as one JSON object | `explainJson(source)` | `ExplainJSON(source)` | `explain_json(&source)` |
 
-A source is a program's name, which its failures cite, and its text: `{ name, text }` in TypeScript, `Source{Name, Text}` in Go, and `Source::new(name, text)` in Rust. A program runs as `dmog run` runs it, with the same run forms as a translation. `check` answers nothing for a program that checks, and fails as `dmog check` would for one that does not.
+A source, a `Source` in every build, is a program's name, which its failures cite, and its text: `{ name, text }` in TypeScript, `Source{Name, Text}` in Go, and `Source::new(name, text)` in Rust. A program runs as `dmog run` runs it, with the same run forms as a translation. `check` answers nothing for a program that checks, and fails as `dmog check` would for one that does not.
 
 | Command option | TypeScript | Go | Rust | Default |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ A source is a program's name, which its failures cite, and its text: `{ name, te
 | `--grammar FORMAT` | `grammar` | `Grammar` | `grammar` | the input is a JSON document |
 | `--max-output-bytes N` | `limits` | `Limits` | `limits` | the limits under [Defaults](#defaults) |
 
-Compiling refuses a program that does not check, a grammar that is not a format whose documents are parsed, and a render the program's export cannot take, before any input is read. In Rust, `options.validate()` checks the grammar alone, without compiling the program.
+The options are a `ProgramOptions` in every build. Compiling refuses a program that does not check, a grammar that is not a format whose documents are parsed, and a render the program's export cannot take, before any input is read. In Rust, `options.validate()` checks the grammar alone, without compiling the program.
 
 ## Formats
 
@@ -75,12 +75,12 @@ Compiling refuses a program that does not check, a grammar that is not a format 
 | The formats as `dmog formats` prints them | `formatsJson()` | `FormatsJSON()` | `formats_json()` |
 | The formats a program's grammar may name | `parsedFormats()` | `ParsedFormats()` | `parsed_formats()` |
 
-Each value has the fields [Formats](/reference/formats.html) describes, each in the case its language uses: `id`, `reads`, `writes`, `root`, `schema`, `whole`, `lift`, `embed`, `render`, `transduce`, and `loss`. Where `dmog formats` prints null, TypeScript gives `null`, Rust `None`, and Go an empty string. The JSON text ends without the line feed the command prints after it.
+Each value is a `FormatInfo`, with the fields [Formats](/reference/formats.html) describes, each in the case its language uses: `id`, `reads`, `writes`, `root`, `schema`, `whole`, `lift`, `embed`, `render`, `transduce`, and `loss`. Where `dmog formats` prints null, TypeScript gives `null`, Rust `None`, and Go an empty string. The JSON text ends without the line feed the command prints after it.
 
 ## Input and output
 
-- **TypeScript, the asynchronous forms.** The input is a readable stream, an `AsyncIterable` of bytes, a string, or bytes. The output is a writable stream, which the run leaves open. A run resolves once the stream has taken everything written to it.
-- **TypeScript, the synchronous forms.** The input is a string, bytes, or a reader, an object whose `read(buf)` puts bytes in `buf` and answers how many, 0 at the end. The output is a writer, an object whose `write(bytes)` answers how many bytes it took, with an optional `flush()`.
+- **TypeScript, the asynchronous forms.** The input is an `Input`: a readable stream, an `AsyncIterable` of bytes, a string, or bytes. The output is an `Output`: a writable stream, which the run leaves open. A run resolves once the stream has taken everything written to it.
+- **TypeScript, the synchronous forms.** The input is a `SyncInput`: a string, bytes, or a reader, an object whose `read(buf)` puts bytes in `buf` and answers how many, 0 at the end. The output is a `SyncOutput`: a writer, an object whose `write(bytes)` answers how many bytes it took, with an optional `flush()`.
 - **Go.** The input is an `io.Reader`, and the output an `io.Writer`.
 - **Rust.** The input implements `Read`, and the output `Write`. Both must be `Send` and `'static`, since they move to the run's thread.
 
@@ -103,7 +103,7 @@ The defaults are the command's.
 
 TypeScript and Rust spell the limits as the table does, and Go as `MaxDepth`, `MaxKeyBytes`, and so on. A run that would pass a limit fails with `RESOURCE_LIMIT_EXCEEDED`, and the failure's `limit` names it as the table does.
 
-- **TypeScript.** `limits` takes any of the limits by name, and the rest keep their defaults. `max_output_bytes: null` is no limit. `defaultLimits()` answers the defaults.
+- **TypeScript.** `limits` is a `Partial<Limits>`: it takes any of the limits by name, and the rest keep their defaults. `max_output_bytes: null` is no limit. `defaultLimits()` answers the defaults, as a `Limits`.
 - **Go.** `Limits` takes a whole `Limits`, and `nil` stands for the defaults. A zero `Limits` is not the defaults, so change a copy of `DefaultLimits()`. `MaxOutputBytes` is a `*uint64`, `nil` for no limit. A translation or a program copies its limits when it is compiled.
 - **Rust.** `limits` is a whole `Limits`. `TranslateOptions::new` and `ProgramOptions::default()` start from the defaults, which `default_limits()` and `Limits::default()` answer. `max_output_bytes` is an `Option<u64>`, `None` for no limit.
 
