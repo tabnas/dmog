@@ -65,13 +65,18 @@ default that opens pull requests in draft state.
 
 ## What this project is
 
-The `dmog` command (data mogrify), in TypeScript, Go and Rust: `canon`, `format`,
-`check`, `explain` and `run`, as alchemy's
+The `dmog` library and command (data mogrify), in TypeScript, Go and
+Rust: `canon`, `format`, `check`, `explain` and `run`, as alchemy's
 [`docs/language.md`](https://github.com/tabnas/alchemy/blob/main/docs/language.md)
 describes them, and `translate` and `formats`, which write a document of
 any tabnas format with translation parts in any other, composed by
 alchemy's `translate` from the parts each format's package exports
-(admin ADR-27; `docs/reference/command-line.md` has the options). The name is short for
+(admin ADR-27; `docs/reference/command-line.md` has the command's
+options, and `docs/reference/library.md` the library's calls). Each
+build's package is a library (`ts/src/index.ts`, package `dmog` at
+`go/`, `rs/src/lib.rs`), and the build's command is built on it: the
+command reads its command line and its files and calls the library,
+which any program may call as well. The name is short for
 *data mogrify*; the command was `alchemy`, in `tabnas/alchemy-cli`,
 until 2026-10-25 (admin ADR-32), and aless once carried its exports and
 programs (until aless 0.5.0). It is the composition root
@@ -84,13 +89,16 @@ of three components that do not depend on each other's implementations:
 - **transduce** depends on alchemy's shared types and implements
   `Routers`; its parser source reads the input document.
 - **render** depends on alchemy's shared types and implements
-  `Renderers`; its writers put the text on standard output.
+  `Renderers`; its writers put the text on the output.
 
-The command builds a transduce `Routers` and a render `Renderers`,
-passes both to alchemy's `compile`, and runs the result over the input.
+The library builds a transduce `Routers` and a render `Renderers`,
+passes both to alchemy's `compile`, and runs the result over the input,
+from the reader to the writer its caller gives (the command gives
+standard input or a file, and standard output).
 Nothing else in the fleet constructs all three, so behaviour that needs
 all three belongs here, and a library that needs one of them depends on
-that one alone. The policy of the command's own output is the host's too:
+that one alone. The policy of the output is the host's too, the
+library's and so the command's:
 it wraps render's renderers in one place in each runtime
 (`translate::renderers`, `translate.Renderers`, `renderers` in
 `ts/src/translate.ts`), every method render's but the writer's, which
@@ -105,10 +113,10 @@ to 16 MiB before it wrote a byte, which the streaming gate found.
 
 | Path | What it is |
 |---|---|
-| `ts/` | `@tabnas/dmog`: the `dmog` bin and its tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
-| `go/` | `github.com/tabnas/dmog/go`: the `dmog` command and its tests |
+| `ts/` | `@tabnas/dmog`: the library (`ts/src/index.ts`, its asynchronous functions on a pool of worker threads), the `dmog` bin on it, their tests, and the tests of alchemy's programs (`ts/test/host.ts` composes the three components for them) |
+| `go/` | `github.com/tabnas/dmog/go`: the library (package `dmog`, at the module's root), the `dmog` command on it (`go/cmd/dmog/`), the composition of a translation (`go/internal/translate/`), and their tests |
 | `go/e2e/` | the tests of alchemy's programs in Go: test files only, alchemy's exported API composed with transduce and render |
-| `rs/` | `tabnas-dmog`: the `dmog` binary and its tests, and the tests of alchemy's programs (`rs/tests/common/` composes the three) |
+| `rs/` | `tabnas-dmog`: the library (`rs/src/lib.rs`, each call on a thread with alchemy's stack, `rs/src/stack.rs`), the `dmog` binary on it (`rs/src/bin/dmog.rs`), their tests, and the tests of alchemy's programs (`rs/tests/common/` composes the three) |
 | `examples/` | the files the site's examples read, published under `/examples/`: among them the worked example of the transducer's design (`export.alc`, `table.alc`, `records.json`), which `rs/tests/cli_test.rs` runs |
 | `docs/` | the documentation site, published at `https://dmog.tabnas.dev`, and `docs/contributing/`, the contributor pages it does not publish (see *The documentation site*) |
 | `rs/tests/site.rs` | the site's build and checks |
@@ -117,7 +125,7 @@ to 16 MiB before it wrote a byte, which the streaming gate found.
 | `ADR.md` | the decision record, which only the maintainer adds to |
 | `admin/` | administration notes and scripts, the documentation gates among them (`admin/scripts/`) |
 | `sketch/` | working files, to be ignored; the prompt log, `sketch/PROMPT-LOG.md` |
-| `test/` | what the three runtimes' tests share: `notation-samples.json` (the translation matrix) and `streaming.json` (the streaming gate) |
+| `test/` | what the three runtimes' tests share: `library.json` (the cases every library runs), `notation-samples.json` (the translation matrix) and `streaming.json` (the streaming gate) |
 | `test/fixtures/` | the test files vendored from other tabnas repositories, which all three runtimes read (see *Vendored test fixtures*) |
 | `tools/vendor-fixtures.sh` | writes `test/fixtures/` at the releases `go/go.mod` requires |
 | `ci/rust/run.sh` | the Rust gate `.github/workflows/rust.yml` runs |
@@ -165,7 +173,14 @@ which a registry shows.
 fence that no `<!-- test: skip REASON -->` excuses. The formats
 reference is written from `dmog formats`, and the command-line
 reference is held to the binary's usage, so a new format or option
-fails the site's tests until its page says so.
+fails the site's tests until its page says so. It holds the package
+READMEs' `quote` fences too. A guide to a library, and a README's
+example, quotes a file its build's tests run, so neither can drift from
+the API: `ts/test/examples/*.mts` (`ts/test/examples.test.ts` runs each
+and holds it to its `Output` comment), the `Example` functions of
+`go/example_test.go`, and `rs/tests/library_examples/`
+(`rs/tests/library_examples_test.rs`); the Rust README's example is a
+doc test, which `rs/src/lib.rs` takes in from the README.
 
 The documentation gates, from the repository root, before a push that
 changes a page:
@@ -232,7 +247,7 @@ three components; the fixtures are those of the tabnas/yaml release
 ## The translation matrix
 
 `translate`'s tests (`rs/tests/translate_test.rs`,
-`ts/test/translate.test.ts`, `go/translate/translate_test.go`) run the
+`ts/test/translate.test.ts`, `go/internal/translate/translate_test.go`) run the
 cross product of their corpus into every format: transduce's fixtures and
 JSONTestSuite's documents in every runtime, the grammar notations'
 example grammars in TypeScript's and Go's run and in Rust's release run,
@@ -375,7 +390,7 @@ runs the part. Each runtime reads every document of c's fixtures
 (its `test/spec/*.tsv`, vendored, each once) through the part
 and whole, in the plain mode a host reads C in: Rust's release run
 (`rs/tests/translate_test.rs`, `Format::read` against `tabnas_c::parse`),
-`ts/test/translate.test.ts` and `go/translate/c_part_test.go` (each
+`ts/test/translate.test.ts` and `go/internal/translate/c_part_test.go` (each
 `translate` into JSON against `--whole`). Rust's release run reads every
 Csmith program of c's corpus (`ts/test/csmith-corpus`) too, each after a
 header that declares csmith.h's type names. A program goes through the
@@ -430,8 +445,9 @@ each format to two clauses:
   within the runtime's bound of what it holds over the document: 1.25
   times it in Rust, 1.5 times in TypeScript and Go. Each runtime measures
   what it can without a dependency: Rust in process, a counting global
-  allocator over `translate::run_document`, the call the binary makes, per
-  thread, with the document made as it is read; TypeScript the command
+  allocator over `translate::run_document`, the run the binary makes
+  through the library's `Translation::run`, per thread, with the
+  document made as it is read; TypeScript the command
   with a preload (`ts/test/streaming-memory.ts`) that samples the live
   heap, less the code V8 has compiled, and the buffers outside it as the
   command reads and writes (V8's peak resident set follows what the parts
@@ -483,8 +499,8 @@ The tests read only the vendored test files (below).
 - Go, from `go/`: `gofmt -l .`, `go vet ./...`, `go test ./...` (with
   `GOWORK=off` when a `go.work` above this checkout would take it in).
 - Rust: `ci/rust/run.sh`, which runs `cargo fmt --check`, then the build,
-  the tests, the release run of the translation matrix and clippy, all
-  `--locked`.
+  the tests, the doc tests (the library's and the README's examples),
+  the release run of the translation matrix and clippy, all `--locked`.
 - TypeScript and Go together: `ci/polyglot/run.sh`, which runs this
   package's TypeScript suite, then the Go suite plain and with
   `-tags tabnas_nodecell`, and vet.
@@ -532,7 +548,7 @@ ADR-20). A release is two steps, and a session's credentials cannot push
 tags, so neither step pushes one:
 
 1. **A reviewed bump PR** that moves every version site together:
-   `ts/package.json`, `VERSION` in `ts/src/cli.ts` and in
+   `ts/package.json`, `VERSION` in `ts/src/index.ts` and in
    `go/cmd/dmog/main.go`, and `version` in `rs/Cargo.toml` with the
    root `tabnas-dmog` entry of `rs/Cargo.lock` (the binary's
    `VERSION` reads it). `ts/test/version.test.ts`,

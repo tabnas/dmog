@@ -5,7 +5,10 @@ another as it reads it, and runs programs in the
 [alchemy](https://github.com/tabnas/alchemy) language over JSON
 documents. It reads and writes 22 formats, among them CSV, JSON, TOML,
 XML, YAML, and the grammar notations ABNF, EBNF, and GBNF. The same
-command is built in TypeScript, Go, and Rust.
+command is built in TypeScript, Go, and Rust, each on a library of the
+same build that a program can call: `@tabnas/dmog` in TypeScript,
+package `dmog` of `github.com/tabnas/dmog/go` in Go, and `tabnas_dmog`
+in Rust. The site's how-to guides show each library in use.
 
 The documentation is at [dmog.tabnas.dev](https://dmog.tabnas.dev), and
 its source is under [`docs/`](docs/).
@@ -39,9 +42,9 @@ and write it. The site's explanation pages describe the design.
 
 | Path | What it is |
 |---|---|
-| `ts/` | `@tabnas/dmog`, the TypeScript build |
-| `go/` | `github.com/tabnas/dmog/go`, the Go build |
-| `rs/` | `tabnas-dmog`, the Rust build, and `rs/tests/site.rs`, which builds the site |
+| `ts/` | `@tabnas/dmog`, the TypeScript build: the library (`ts/src/index.ts`) and the command on it |
+| `go/` | `github.com/tabnas/dmog/go`, the Go build: the library (package `dmog`, at `go/`) and the command on it (`go/cmd/dmog/`) |
+| `rs/` | `tabnas-dmog`, the Rust build: the library (`rs/src/lib.rs`) and the command on it (`rs/src/bin/dmog.rs`), and `rs/tests/site.rs`, which builds the site |
 | `docs/` | the documentation site, and `docs/contributing/` for contributors |
 | `examples/` | the files the site's examples read |
 | `test/` | the test data the three builds share, with the vendored test files under `test/fixtures/` |

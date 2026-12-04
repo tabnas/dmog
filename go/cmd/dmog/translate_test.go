@@ -25,7 +25,7 @@ import (
 	tabnasabnf "github.com/tabnas/abnf/go"
 	tabnasc "github.com/tabnas/c/go"
 	tabnascss "github.com/tabnas/css/go"
-	"github.com/tabnas/dmog/go/translate"
+	"github.com/tabnas/dmog/go/internal/translate"
 	tabnasebnf "github.com/tabnas/ebnf/go"
 	tabnasexpr "github.com/tabnas/expr/go"
 	tabnasfeed "github.com/tabnas/feed/go"

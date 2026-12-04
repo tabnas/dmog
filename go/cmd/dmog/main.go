@@ -1,7 +1,8 @@
 // Copyright (c) 2026 tabnas, MIT License
 
 // Command dmog is the alchemy language's command line, the Go port of
-// rs/src/bin/dmog.rs:
+// rs/src/bin/dmog.rs, built on the library at the module's root (package
+// dmog):
 //
 //	dmog canon FILE       print the program in canonical form
 //	dmog format FILE      print the program in layout form
@@ -46,7 +47,7 @@
 //
 // translate reads INPUT with the grammar of --from and writes it in --to,
 // through the translation parts each format's module exports, as the
-// translate package composes them: any of the formats `dmog formats`
+// library (package dmog) composes them: any of the formats `dmog formats`
 // lists into any other. --path takes a JSON array of keys and indexes
 // (["people",0]) and translates that value instead of the document; --key
 // names the member a root is wrapped under for a format whose document must
@@ -55,22 +56,21 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"unicode"
 	"unicode/utf8"
 
-	alchemy "github.com/tabnas/alchemy/go"
-	at "github.com/tabnas/alchemy/go/translate"
-	"github.com/tabnas/dmog/go/translate"
-	tt "github.com/tabnas/transduce/go"
+	dmog "github.com/tabnas/dmog/go"
 )
 
 // VERSION is this module's version. It MUST equal ts/package.json
@@ -78,7 +78,7 @@ import (
 // TestVersionMatchesPackageJSON fails the build if they drift. Keep it the
 // only `^const VERSION =` in the module, which is how the orchestrator
 // finds it.
-const VERSION = "0.3.2"
+const VERSION = "0.4.0"
 
 const usage = "usage: dmog canon|format|check|explain FILE\n       dmog run [--grammar FORMAT] [--render csv|json] [--max-output-bytes N] PROGRAM INPUT\n       dmog translate --from FORMAT --to FORMAT [--path PATH] [--key KEY] [--with PROGRAM] [--whole] [--max-output-bytes N] INPUT\n       dmog formats\n       (a FILE may be - for standard input)"
 
@@ -108,7 +108,7 @@ func command(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // report writes the failure as one JSON object on standard error. A
 // standard error that cannot be written (a closed pipe) loses the report,
 // not the status.
-func report(stderr io.Writer, f *tt.Fail) {
+func report(stderr io.Writer, f *dmog.Fail) {
 	data, err := f.MarshalJSON()
 	if err != nil {
 		return
@@ -121,26 +121,40 @@ func report(stderr io.Writer, f *tt.Fail) {
 // INPUT_INVALID, since they are the command line's fault, not the
 // document's.
 type exit struct {
-	fail   *tt.Fail
+	fail   *dmog.Fail
 	status int
 }
 
-func fromFail(f *tt.Fail) *exit {
+func fromFail(f *dmog.Fail) *exit {
 	status := 1
 	switch f.Code {
-	case tt.CodeDSLParseError, tt.CodeDSLTypeError, tt.CodeStreamReused, tt.CodeStreamabilityUnknown:
+	case dmog.CodeDSLParseError, dmog.CodeDSLTypeError, dmog.CodeStreamReused, dmog.CodeStreamabilityUnknown:
 		status = 2
-	case tt.CodeResourceLimitExceeded:
+	case dmog.CodeResourceLimitExceeded:
 		status = 5
-	case tt.CodeOutputFailed:
+	case dmog.CodeOutputFailed:
 		status = 3
-	case tt.CodeAborted:
+	case dmog.CodeAborted:
 		status = 6
 	}
 	return &exit{fail: f, status: status}
 }
 
-func usageError() *exit { return &exit{fail: tt.InputFail(usage), status: 2} }
+// failOf is the failure err is: every error of the library's is a
+// *dmog.Fail.
+func failOf(err error) *dmog.Fail {
+	var f *dmog.Fail
+	if errors.As(err, &f) {
+		return f
+	}
+	return inputFail(err.Error())
+}
+
+func inputFail(message string) *dmog.Fail {
+	return &dmog.Fail{Code: dmog.CodeInputInvalid, Message: message}
+}
+
+func usageError() *exit { return &exit{fail: inputFail(usage), status: 2} }
 
 // read is a file's text, or standard input's for "-".
 func read(file string, stdin io.Reader) (string, *exit) {
@@ -152,13 +166,13 @@ func read(file string, stdin io.Reader) (string, *exit) {
 		data, err = os.ReadFile(file)
 	}
 	if err != nil {
-		return "", &exit{fail: tt.InputFail(fmt.Sprintf("cannot read %s: %s", file, ioMessage(err))), status: 2}
+		return "", &exit{fail: inputFail(fmt.Sprintf("cannot read %s: %s", file, ioMessage(err))), status: 2}
 	}
 	// A Go string holds any bytes, so malformed UTF-8 is refused here, as
 	// the Rust binary's read_to_string and the TypeScript bin's fatal
 	// decoder refuse it while reading, with Rust's message.
 	if !utf8.Valid(data) {
-		return "", &exit{fail: tt.InputFail(fmt.Sprintf("cannot read %s: stream did not contain valid UTF-8", file)), status: 2}
+		return "", &exit{fail: inputFail(fmt.Sprintf("cannot read %s: stream did not contain valid UTF-8", file)), status: 2}
 	}
 	return string(data), nil
 }
@@ -173,7 +187,7 @@ func open(file string, stdin io.Reader) (io.Reader, func(), *exit) {
 	}
 	opened, err := os.Open(file)
 	if err != nil {
-		return nil, nil, &exit{fail: tt.InputFail(fmt.Sprintf("cannot read %s: %s", file, ioMessage(err))), status: 2}
+		return nil, nil, &exit{fail: inputFail(fmt.Sprintf("cannot read %s: %s", file, ioMessage(err))), status: 2}
 	}
 	return rustReader{opened}, func() { opened.Close() }, nil
 }
@@ -193,18 +207,37 @@ func (r rustReader) Read(p []byte) (int, error) {
 
 // unreadable is a run's failure, where file could not be read as read
 // reports one: a read that failed, or bytes that are not UTF-8, which a
-// parse from a reader meets part way (translate.Unreadable). It exits 2 and
+// parse from a reader meets part way (unreadableReason). It exits 2 and
 // keeps the mark of any output written before it.
-func unreadable(file string, f *tt.Fail) *exit {
-	reason, ok := translate.Unreadable(f)
+func unreadable(file string, err error) *exit {
+	f := failOf(err)
+	reason, ok := unreadableReason(f)
 	if !ok {
 		return fromFail(f)
 	}
-	cannot := tt.InputFail(fmt.Sprintf("cannot read %s: %s", file, reason))
+	cannot := inputFail(fmt.Sprintf("cannot read %s: %s", file, reason))
 	if f.CommittedOutput {
 		cannot.Committed()
 	}
 	return &exit{fail: cannot, status: 2}
+}
+
+// unreadableReason is why a run's document could not be read, where that is
+// why it failed: the engine's unreadable, which the library reports as
+// INPUT_INVALID with the engine's code before its message, or a document
+// read whole that could not be read.
+func unreadableReason(f *dmog.Fail) (string, bool) {
+	if f.Code != dmog.CodeInputInvalid {
+		return "", false
+	}
+	reason, ok := strings.CutPrefix(f.Message, "unreadable: ")
+	if !ok {
+		return "", false
+	}
+	if engine, ok := strings.CutPrefix(reason, "the source could not be read: "); ok {
+		return engine, true
+	}
+	return reason, true
 }
 
 // ioMessage is an I/O error as the Rust binary's message has it, from the
@@ -241,92 +274,53 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (string, *exit) {
 			return "", usageError()
 		}
 		file := rest[0]
-		src, e := read(file, stdin)
+		text, e := read(file, stdin)
 		if e != nil {
 			return "", e
 		}
+		src := dmog.Source{Name: file, Text: text}
+		var answer string
+		var err error
 		switch command {
 		case "canon":
-			program, f := alchemy.ParseFile(src, file)
-			if f != nil {
-				return "", fromFail(f)
-			}
-			text := alchemy.Canonical(program)
-			if text != "" {
-				text += "\n"
-			}
-			return text, nil
+			answer, err = dmog.Canon(src)
 		case "format":
-			program, f := alchemy.ParseFile(src, file)
-			if f != nil {
-				return "", fromFail(f)
-			}
-			return alchemy.Format(program), nil
+			answer, err = dmog.Format(src)
 		case "check":
-			if _, f := alchemy.Compile(src, file, tt.Routers(), translate.Renderers()); f != nil {
-				return "", fromFail(f)
-			}
-			return "", nil
+			err = dmog.Check(src)
+		default:
+			answer, err = dmog.Explain(src)
 		}
-		program, f := alchemy.Compile(src, file, tt.Routers(), translate.Renderers())
-		if f != nil {
-			return "", fromFail(f)
+		if err != nil {
+			return "", fromFail(failOf(err))
 		}
-		return program.Explain(), nil
+		return answer, nil
 	case "run":
 		options, e := parseRunOptions(rest)
 		if e != nil {
 			return "", e
 		}
-		src, e := read(options.program, stdin)
+		text, e := read(options.program, stdin)
 		if e != nil {
 			return "", e
 		}
-		// With --grammar the program reads the rule passes of INPUT parsed
-		// as that format, and is compiled over them, as a transducer part
-		// is; without it, the JSON document's events.
-		var program *alchemy.Program
-		var f *alchemy.Fail
-		if options.grammar != nil {
-			program, f = alchemy.CompileWith(src, options.program, alchemy.InputParserEvents, tt.Routers(), translate.Renderers())
-		} else {
-			program, f = alchemy.Compile(src, options.program, tt.Routers(), translate.Renderers())
-		}
-		if f != nil {
-			return "", fromFail(f)
-		}
-		limits := tt.DefaultLimits()
+		limits := dmog.DefaultLimits()
 		limits.MaxOutputBytes = options.maxOutputBytes
 		// Whatever refuses the run is found before the input is read, so a
 		// refusal never waits on standard input or drains a large file to
-		// say so: the renderer the program cannot take.
-		metrics := tt.NewMetrics()
-		if options.grammar != nil {
-			sink, f := program.ParserSink(stdout, options.render, limits, metrics)
-			if f != nil {
-				return "", fromFail(f)
-			}
-			input, done, e := open(options.input, stdin)
-			if e != nil {
-				return "", e
-			}
-			defer done()
-			if f := executePasses(options.grammar, sink, metrics, input, limits); f != nil {
-				return "", unreadable(options.input, f)
-			}
-			return "", nil
-		}
-		sink, f := program.Sink(stdout, options.render, limits, metrics)
-		if f != nil {
-			return "", fromFail(f)
+		// say so: NewProgram refuses the renderer the program cannot take.
+		program, err := dmog.NewProgram(dmog.Source{Name: options.program, Text: text},
+			dmog.ProgramOptions{Render: options.render, Grammar: options.grammar, Limits: &limits})
+		if err != nil {
+			return "", fromFail(failOf(err))
 		}
 		input, done, e := open(options.input, stdin)
 		if e != nil {
 			return "", e
 		}
 		defer done()
-		if f := execute(sink, metrics, input, limits); f != nil {
-			return "", unreadable(options.input, f)
+		if err := program.Run(context.Background(), input, stdout); err != nil {
+			return "", unreadable(options.input, err)
 		}
 		return "", nil
 	case "translate":
@@ -334,57 +328,67 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (string, *exit) {
 		if e != nil {
 			return "", e
 		}
-		limits := tt.DefaultLimits()
+		limits := dmog.DefaultLimits()
 		limits.MaxOutputBytes = options.maxOutputBytes
-		request := &translate.Request{
-			From:    options.from,
-			To:      options.to,
-			Options: at.DefaultOptions(),
-			Whole:   options.whole,
-			Limits:  limits,
-		}
-		if options.key != nil {
-			request.Options.Key = *options.key
+		request := dmog.TranslateOptions{
+			From:   options.from,
+			To:     options.to,
+			Key:    options.key,
+			Whole:  options.whole,
+			Limits: &limits,
 		}
 		if options.path != nil {
-			path, f := translate.ParsePath(*options.path, limits)
-			if f != nil {
-				return "", &exit{fail: f, status: 2}
+			if e := checkPath(*options.path, &limits); e != nil {
+				return "", e
 			}
-			request.Path = path
+			request.Path = *options.path
 		}
 		if options.program != nil {
-			src, e := read(*options.program, stdin)
+			text, e := read(*options.program, stdin)
 			if e != nil {
 				return "", e
 			}
-			request.Program = &alchemy.Source{File: *options.program, Text: src}
+			request.With = &dmog.Source{Name: *options.program, Text: text}
 		}
 		// The composition is compiled before the input is read, so a route
 		// that cannot be composed never waits on standard input. Standard
 		// input is read once, through a reader on the part's route, as a
 		// file is: nothing reads a document again.
-		compiled, f := translate.Compile(request)
-		if f != nil {
-			return "", fromFail(f)
+		translation, err := dmog.NewTranslation(request)
+		if err != nil {
+			return "", fromFail(failOf(err))
 		}
 		input, done, e := open(options.input, stdin)
 		if e != nil {
 			return "", e
 		}
 		defer done()
-		document := translate.ReaderDocument(input)
-		if f := translate.RunDocument(request, compiled, document, rustIO{stdout}, tt.NewMetrics()); f != nil {
-			return "", unreadable(options.input, f)
+		if err := translation.Run(context.Background(), input, rustIO{stdout}); err != nil {
+			return "", unreadable(options.input, err)
 		}
 		return "", nil
 	case "formats":
 		if len(rest) != 0 {
 			return "", usageError()
 		}
-		return translate.FormatsJSON() + "\n", nil
+		return dmog.FormatsJSON() + "\n", nil
 	}
 	return "", usageError()
+}
+
+// checkPath refuses a --path that names no value as the command line's
+// fault, status 2, before PROGRAM is read. The library reads a path where it
+// compiles a translation, so one from JSON to JSON, which refuses nothing
+// else, is compiled over it and dropped; an empty path, which the library
+// reads as none, is no path either.
+func checkPath(text string, limits *dmog.Limits) *exit {
+	if text != "" {
+		probe := dmog.TranslateOptions{From: "json", To: "json", Path: text, Limits: limits}
+		if _, err := dmog.NewTranslation(probe); err == nil {
+			return nil
+		}
+	}
+	return &exit{fail: inputFail(`--path takes a JSON array of keys and indexes, such as ["people",0], not ` + text), status: 2}
 }
 
 // rustIO is a writer whose failures read as the Rust binary's I/O errors
@@ -434,7 +438,7 @@ func debugQuote(s string) string {
 }
 
 type translateOptions struct {
-	from, to       *translate.Format
+	from, to       string
 	path           *string
 	key            *string
 	program        *string
@@ -449,12 +453,17 @@ type translateOptions struct {
 // --to names looked up where it stands.
 func parseTranslateOptions(args []string) (*translateOptions, *exit) {
 	options := &translateOptions{}
-	named := func(flag, id string) (*translate.Format, *exit) {
-		format := translate.Named(id)
-		if format == nil {
-			return nil, &exit{fail: tt.InputFail(flag + " takes " + translate.Names() + ", not " + debugQuote(id)), status: 2}
+	var ids []string
+	named := func(flag, id string) (string, *exit) {
+		if ids == nil {
+			for _, format := range dmog.Formats() {
+				ids = append(ids, format.ID)
+			}
 		}
-		return format, nil
+		if !slices.Contains(ids, id) {
+			return "", &exit{fail: inputFail(flag + " takes " + namesOf(ids) + ", not " + debugQuote(id)), status: 2}
+		}
+		return id, nil
 	}
 	var files []string
 	for i := 0; i < len(args); {
@@ -480,17 +489,17 @@ func parseTranslateOptions(args []string) (*translateOptions, *exit) {
 		value := args[i+1]
 		switch arg {
 		case "--from":
-			format, e := named(arg, value)
+			id, e := named(arg, value)
 			if e != nil {
 				return nil, e
 			}
-			options.from = format
+			options.from = id
 		case "--to":
-			format, e := named(arg, value)
+			id, e := named(arg, value)
 			if e != nil {
 				return nil, e
 			}
-			options.to = format
+			options.to = id
 		case "--path":
 			options.path = &value
 		case "--key":
@@ -500,27 +509,37 @@ func parseTranslateOptions(args []string) (*translateOptions, *exit) {
 		case "--max-output-bytes":
 			n, ok := parseU64(value)
 			if !ok {
-				return nil, &exit{fail: tt.InputFail("--max-output-bytes takes a number of bytes, not " + debugQuote(value)), status: 2}
+				return nil, &exit{fail: inputFail("--max-output-bytes takes a number of bytes, not " + debugQuote(value)), status: 2}
 			}
 			options.maxOutputBytes = &n
 		}
 		i += 2
 	}
-	if options.from == nil || options.to == nil || len(files) != 1 {
+	if options.from == "" || options.to == "" || len(files) != 1 {
 		return nil, usageError()
 	}
 	options.input = files[0]
 	if options.program != nil && *options.program == "-" && options.input == "-" {
-		return nil, &exit{fail: tt.InputFail("only one of PROGRAM and INPUT may be - (standard input)"), status: 2}
+		return nil, &exit{fail: inputFail("only one of PROGRAM and INPUT may be - (standard input)"), status: 2}
 	}
 	return options, nil
 }
 
+func namesOf(ids []string) string {
+	switch len(ids) {
+	case 0:
+		return ""
+	case 1:
+		return ids[0]
+	}
+	return strings.Join(ids[:len(ids)-1], ", ") + " or " + ids[len(ids)-1]
+}
+
 type runOptions struct {
 	// grammar is the format whose parser reads INPUT, its rule passes the
-	// program's input (--grammar); nil for the JSON document's events.
-	grammar        *translate.Format
-	render         alchemy.Renderer
+	// program's input (--grammar); empty for the JSON document's events.
+	grammar        string
+	render         dmog.Render
 	maxOutputBytes *uint64
 	program        string
 	input          string
@@ -547,20 +566,20 @@ func parseRunOptions(args []string) (*runOptions, *exit) {
 				return nil, usageError()
 			}
 			name := args[i+1]
-			grammar := translate.Named(name)
-			if grammar == nil || !grammar.Parses() {
-				return nil, &exit{fail: tt.InputFail("--grammar takes a format whose documents are parsed (" + translate.ParserNames() + "), not " + strconv.Quote(name)), status: 2}
+			parsed := dmog.ParsedFormats()
+			if !slices.Contains(parsed, name) {
+				return nil, &exit{fail: inputFail("--grammar takes a format whose documents are parsed (" + namesOf(parsed) + "), not " + strconv.Quote(name)), status: 2}
 			}
-			options.grammar = grammar
+			options.grammar = name
 			i += 2
 		case arg == "--render":
 			if i+1 >= len(args) {
 				return nil, usageError()
 			}
 			name := args[i+1]
-			render, ok := alchemy.RendererNamed(name)
+			render, ok := renderNamed(name)
 			if !ok {
-				return nil, &exit{fail: tt.InputFail("--render takes csv or json, not " + strconv.Quote(name)), status: 2}
+				return nil, &exit{fail: inputFail("--render takes csv or json, not " + strconv.Quote(name)), status: 2}
 			}
 			options.render = render
 			i += 2
@@ -570,7 +589,7 @@ func parseRunOptions(args []string) (*runOptions, *exit) {
 			}
 			n, ok := parseU64(args[i+1])
 			if !ok {
-				return nil, &exit{fail: tt.InputFail("--max-output-bytes takes a number of bytes, not " + strconv.Quote(args[i+1])), status: 2}
+				return nil, &exit{fail: inputFail("--max-output-bytes takes a number of bytes, not " + strconv.Quote(args[i+1])), status: 2}
 			}
 			options.maxOutputBytes = &n
 			i += 2
@@ -585,55 +604,18 @@ func parseRunOptions(args []string) (*runOptions, *exit) {
 		return nil, usageError()
 	}
 	if files[0] == "-" && files[1] == "-" {
-		return nil, &exit{fail: tt.InputFail("only one of PROGRAM and INPUT may be - (standard input)"), status: 2}
+		return nil, &exit{fail: inputFail("only one of PROGRAM and INPUT may be - (standard input)"), status: 2}
 	}
 	options.program, options.input = files[0], files[1]
 	return options, nil
 }
 
-// execute runs the program over one JSON document, into the sink that
-// writes its output. The document's events come from JSON's own transducer
-// part over the parser's rule passes, read through a reader, a window of
-// the document at a time, the engine's lists emptied behind them.
-func execute(sink tt.Sink, metrics *tt.Metrics, input io.Reader, limits tt.Limits) *tt.Fail {
-	json := translate.Named("json")
-	if json == nil {
-		return tt.InputFail("no JSON grammar to read the input")
+func renderNamed(name string) (dmog.Render, bool) {
+	switch name {
+	case "csv":
+		return dmog.RenderCSV, true
+	case "json":
+		return dmog.RenderJSON, true
 	}
-	part, f := json.TransducerProgram()
-	if f != nil {
-		return f
-	}
-	if part == nil {
-		return tt.InputFail("the JSON grammar ships no transducer part")
-	}
-	head, f := part.ParserSinkInto(sink, limits, metrics)
-	if f != nil {
-		return f
-	}
-	return executePasses(json, head, metrics, input, limits)
-}
-
-// executePasses runs the program over the rule passes of one document,
-// which input gives, parsed with grammar, into the sink that writes its
-// output: read through a reader, a window of it at a time where the grammar
-// declares Lex.Window, and pruned where transduce verifies the grammar alike
-// pruned and not.
-func executePasses(grammar *translate.Format, sink tt.ParserSink, metrics *tt.Metrics, input io.Reader, limits tt.Limits) *tt.Fail {
-	source, f := grammar.PassesFrom(input)
-	if f != nil {
-		return committed(f, metrics)
-	}
-	_, f = grammar.Pruned(source).Limits(limits).Metrics(metrics).Run(sink)
-	return committed(f, metrics)
-}
-
-// committed is a run's failure, marked as after output where bytes had
-// reached standard output: a failure the source found (bad JSON after the
-// rows) knows nothing of the output, and the writer's count says.
-func committed(f *tt.Fail, metrics *tt.Metrics) *tt.Fail {
-	if f != nil && metrics.OutputBytes.Load() > 0 && !f.CommittedOutput {
-		f.Committed()
-	}
-	return f
+	return dmog.RenderNone, false
 }

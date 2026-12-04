@@ -1,11 +1,10 @@
 /* Copyright (c) 2026 tabnas, MIT License */
 
 // The `dmog` command (the Rust binary is rs/src/bin/dmog.rs), run by
-// `bin/dmog`. It composes the language, `@tabnas/alchemy`, with the
-// stages it compiles onto: transduce's `routers` and render's `renderers`,
-// with the writer's hold the budget (`./translate`'s `renderers`), passed
-// to `compile`, the tabnas JSON grammar and its transducer part,
-// transduce's `ParserEventSource`, and render's `FdWriter`.
+// `bin/dmog`, over the library's synchronous functions (./index). This file
+// parses the command line, reads files and standard input through
+// descriptors, writes standard output, and turns a failure into its report
+// and exit status.
 //
 //   dmog canon FILE       print the program in canonical form
 //   dmog format FILE      print the program in layout form
@@ -31,64 +30,27 @@
 // plan reaches a `fail`); 5 for `RESOURCE_LIMIT_EXCEEDED`; 3 for
 // `OUTPUT_FAILED`; 6 for `ABORTED`. A standard error that cannot be
 // written loses the report, not the status.
-//
-// The Rust command runs on a thread of 64 MiB so the checker's and the
-// evaluator's bounds are reached before the stack's end; here they run on
-// alchemy's explicit stack (its `trampoline`), so Node's default stack is
-// enough.
-// `--max-output-bytes` sets the writer's limit; the others are transduce's
-// defaults.
-//
-// `run` reads `INPUT` as JSON through JSON's own transducer part, the one
-// `translate` reads a JSON document through: the part makes the
-// document's events of the parser's rule passes, and the engine's arrays
-// are emptied behind them. With `--grammar FORMAT` it parses `INPUT` with
-// that format's grammar through transduce's `ParserEventSource` and
-// compiles the program over the parser's rule passes, as a transducer part
-// is compiled. A document of another format is `translate --with`'s
-// business: it runs the program over `INPUT` read as `--from`. The output
-// goes through a coalescing writer to standard output and is flushed once,
-// at the end; a failure found after bytes were written says so.
-//
-// `translate` reads `INPUT` with the grammar of `--from` and writes it in
-// `--to`, through the translation parts each format's package exports, as
-// `./translate` composes them: any of the formats `dmog formats` lists
-// into any other. `--path` takes a JSON array of keys and indexes
-// (`["people",0]`) and translates that value instead of the document;
-// `--key` names the member a root is wrapped under for a format whose
-// document must be an object (`items` by default); `--with` runs a program
-// over the input first, as `run` does, and writes its export's events or
-// table in `--to`.
 
-import { readFileSync, readSync, writeSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, writeSync } from 'node:fs'
+
+import { FdWriter } from '@tabnas/render'
 
 import {
-  CompileOptions,
-  Renderer,
-  canonical,
-  compile,
+  Fail,
+  Program,
+  Translation,
+  VERSION,
+  canon,
+  check,
+  explain,
   format,
-  isFail,
-  parseFile,
-  rendererNamed,
-  translate as alchemyTranslate,
-} from '@tabnas/alchemy'
-import { FdWriter } from '@tabnas/render'
-import { Fail, Limits, Metrics, routers } from '@tabnas/transduce'
-import type { ParserSink, Segment, Sink } from '@tabnas/transduce'
+  formats,
+  formatsJson,
+  parsedFormats,
+} from './index'
+import type { SyncInput, TranslateOptions } from './index'
 
-import * as translate from './translate'
-
-// VERSION is this package's version. It MUST equal package.json "version":
-// admin/publish.sh rewrites both, and test/version.test.ts fails the build
-// if they drift. Mirrors `const VERSION` in go/cmd/dmog/main.go and
-// `VERSION` in rs/src/bin/dmog.rs.
-export const VERSION = '0.3.2'
-
-// What every program is compiled with: transduce's routers and the
-// renderers `./translate` composes of render's, the stages alchemy builds a
-// run from.
-const OPTIONS: CompileOptions = { routers, renderers: translate.renderers }
+export { VERSION }
 
 const USAGE =
   'usage: dmog canon|format|check|explain FILE\n' +
@@ -172,7 +134,9 @@ function readStdinInto(buf: Uint8Array): number {
 }
 
 // Standard input as a reader, read once: what a parse reads a window of.
-const STDIN: translate.Reader = { read: readStdinInto }
+const STDIN: SyncInput = { read: readStdinInto }
+
+const STDOUT = new FdWriter(1)
 
 // All of standard input.
 function readStdin(): Buffer {
@@ -184,25 +148,6 @@ function readStdin(): Buffer {
     chunks.push(Buffer.from(chunk.subarray(0, n)))
   }
   return Buffer.concat(chunks)
-}
-
-// INPUT as a document read through a reader: standard input for `-`, a
-// file otherwise, which the run opens. A file that cannot be opened fails
-// the run as one that cannot be read (`unreadable`).
-function document(file: string): translate.Document {
-  return '-' === file ? { reader: STDIN } : { file }
-}
-
-// A run's failure, where `file` could not be read as `read` reports one:
-// a read that failed, or bytes that are not UTF-8, which a parse from a
-// reader meets part way (`translate.unreadable`). It exits 2 and keeps the
-// mark of any output written before it.
-function unreadable(file: string, err: unknown): unknown {
-  const reason = translate.unreadable(err)
-  if (undefined === reason || !isFail(err)) return err
-  const cannot = Fail.input(`cannot read ${file}: ${reason}`)
-  if (err.committedOutput) cannot.committed()
-  return new Exit(cannot, 2)
 }
 
 // A leading byte order mark is kept, as Rust's `read_to_string` and Go's
@@ -226,12 +171,50 @@ function read(file: string): string {
   }
 }
 
-type RunOptions = {
-  // The format whose parser reads INPUT, its rule passes the program's
-  // input (`--grammar`); without one the program reads INPUT as a JSON
-  // document's events.
-  grammar?: translate.Format
-  render?: Renderer
+// The library's account of a document it could not read: the engine's
+// code `unreadable` before why.
+const UNREADABLE = 'unreadable: '
+
+// A run's failure, where `file` could not be read as `read` reports one: a
+// read that failed, or bytes that are not UTF-8, which a parse from a
+// reader meets part way. It exits 2 and keeps the mark of any output
+// written before it.
+function unreadable(file: string, err: unknown): unknown {
+  if (!(err instanceof Fail) || 'INPUT_INVALID' !== err.code || !err.message.startsWith(UNREADABLE)) return err
+  const cannot = Fail.input(`cannot read ${file}: ${err.message.slice(UNREADABLE.length)}`)
+  if (err.committedOutput) cannot.committed()
+  return new Exit(cannot, 2)
+}
+
+// Run `run` over INPUT read through a reader: standard input for `-`, or
+// the file, opened here and closed after the run.
+function over(file: string, run: (input: SyncInput) => void): void {
+  if ('-' === file) {
+    try {
+      run(STDIN)
+    } catch (err) {
+      throw unreadable(file, err)
+    }
+    return
+  }
+  let fd: number
+  try {
+    fd = openSync(file, 'r')
+  } catch (err: any) {
+    throw new Exit(Fail.input(`cannot read ${file}: ${err?.message ?? String(err)}`), 2)
+  }
+  try {
+    run({ read: (buf: Uint8Array) => readSync(fd, buf, 0, buf.length, null) })
+  } catch (err) {
+    throw unreadable(file, err)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+type RunArgs = {
+  grammar?: string
+  render?: 'csv' | 'json'
   maxOutputBytes: number | null
   program: string
   input: string
@@ -248,9 +231,9 @@ function outputLimit(n: string): number {
   return Number(BigInt(n))
 }
 
-function parseRunOptions(args: ReadonlyArray<string>): RunOptions {
-  let grammar: translate.Format | undefined
-  let render: Renderer | undefined
+function parseRunArgs(args: ReadonlyArray<string>): RunArgs {
+  let grammar: string | undefined
+  let render: 'csv' | 'json' | undefined
   let maxOutputBytes: number | null = null
   const files: string[] = []
   let i = 0
@@ -259,24 +242,24 @@ function parseRunOptions(args: ReadonlyArray<string>): RunOptions {
     if ('--grammar' === arg) {
       const name = args[i + 1]
       if (undefined === name) throw usage()
-      grammar = translate.format(name)
-      if (undefined === grammar || !grammar.parses()) {
+      const parsed = parsedFormats()
+      if (!parsed.includes(name)) {
         throw new Exit(
           Fail.input(
-            `--grammar takes a format whose documents are parsed (${translate.parserNames()}), ` +
-              `not ${JSON.stringify(name)}`,
+            `--grammar takes a format whose documents are parsed (${namesOf(parsed)}), not ${JSON.stringify(name)}`,
           ),
           2,
         )
       }
+      grammar = name
       i += 2
     } else if ('--render' === arg) {
       const name = args[i + 1]
       if (undefined === name) throw usage()
-      render = rendererNamed(name)
-      if (undefined === render) {
+      if ('csv' !== name && 'json' !== name) {
         throw new Exit(Fail.input(`--render takes csv or json, not ${JSON.stringify(name)}`), 2)
       }
+      render = name
       i += 2
     } else if ('--max-output-bytes' === arg) {
       const n = args[i + 1]
@@ -298,9 +281,9 @@ function parseRunOptions(args: ReadonlyArray<string>): RunOptions {
   return { grammar, render, maxOutputBytes, program, input }
 }
 
-type TranslateOptions = {
-  from: translate.Format
-  to: translate.Format
+type TranslateArgs = {
+  from: string
+  to: string
   path?: string
   key?: string
   program?: string
@@ -309,16 +292,20 @@ type TranslateOptions = {
   input: string
 }
 
-function parseTranslateOptions(args: ReadonlyArray<string>): TranslateOptions {
-  const named = (flag: string, id: string): translate.Format => {
-    const found = translate.format(id)
-    if (undefined === found) {
-      throw new Exit(Fail.input(`${flag} takes ${translate.names()}, not ${JSON.stringify(id)}`), 2)
-    }
-    return found
+// The formats' ids for a message: `abnf, c, ... or zon`.
+function namesOf(ids: ReadonlyArray<string>): string {
+  if (ids.length < 2) return ids.join('')
+  return `${ids.slice(0, -1).join(', ')} or ${ids[ids.length - 1]}`
+}
+
+function parseTranslateArgs(args: ReadonlyArray<string>): TranslateArgs {
+  const ids = formats().map((f) => f.id)
+  const named = (flag: string, id: string): string => {
+    if (!ids.includes(id)) throw new Exit(Fail.input(`${flag} takes ${namesOf(ids)}, not ${JSON.stringify(id)}`), 2)
+    return id
   }
-  let from: translate.Format | undefined
-  let to: translate.Format | undefined
+  let from: string | undefined
+  let to: string | undefined
   let path: string | undefined
   let key: string | undefined
   let program: string | undefined
@@ -360,53 +347,21 @@ function parseTranslateOptions(args: ReadonlyArray<string>): TranslateOptions {
   return { from, to, path, key, program, whole, maxOutputBytes, input }
 }
 
-// Run the program over one JSON document, into the sink that writes its
-// output. The document's events come from JSON's own transducer part over
-// the parser's rule passes, read through a reader, a window of the
-// document at a time, the engine's arrays emptied behind them.
-function execute(sink: Sink, metrics: Metrics, input: translate.Document, limits: Limits): void {
-  const json = translate.format('json')
-  if (undefined === json) throw Fail.input('no JSON grammar to read the input')
-  const part = json.transducerProgram()
-  if (undefined === part) throw Fail.input('the JSON grammar ships no transducer part')
-  const head = part.parserSinkInto(sink, limits, metrics)
-  executePasses(json, head, metrics, input, limits)
-}
-
-// Run the program over the rule passes of one document, which `input`
-// gives, parsed with `grammar`, into the sink that writes its output: read
-// through a reader, a window of it at a time where the grammar declares
-// `lex.window`, and pruned where transduce verifies the grammar alike
-// pruned and not.
-function executePasses(
-  grammar: translate.Format,
-  sink: ParserSink,
-  metrics: Metrics,
-  input: translate.Document,
-  limits: Limits,
-): void {
+// A --path that names no value is the command line's fault, status 2, and
+// is refused before PROGRAM is read. The library reads a path where it
+// compiles a translation, so one from JSON to JSON, which refuses nothing
+// else, is compiled over it and dropped.
+function checkPath(path: string, limits: TranslateOptions['limits']): void {
   try {
-    const { source, close } = grammar.passesOf(input)
-    try {
-      grammar.pruned(source).limits(limits).metrics(metrics).run(sink)
-    } finally {
-      close()
-    }
+    Translation.compile({ from: 'json', to: 'json', path, limits })
   } catch (err) {
-    throw committed(err, metrics)
+    if (!(err instanceof Fail)) throw err
+    throw new Exit(Fail.input(`--path takes a JSON array of keys and indexes, such as ["people",0], not ${path}`), 2)
   }
 }
 
-// A run's failure, marked as after output where bytes had reached standard
-// output: a failure the source found (bad JSON after the rows) knows
-// nothing of the output, and the writer's count says.
-function committed(err: unknown, metrics: Metrics): unknown {
-  if (isFail(err) && metrics.output_bytes > 0 && !err.committedOutput) err.committed()
-  return err
-}
-
-// The text to print for the command line. `run` writes its answer itself
-// and answers nothing here.
+// The text to print for the command line. `run` and `translate` write their
+// answer themselves and answer nothing here.
 function command(args: ReadonlyArray<string>): string {
   // The command is judged before any file is read, so an unknown one is
   // the usage error whatever the files hold, and never waits on standard
@@ -419,93 +374,60 @@ function command(args: ReadonlyArray<string>): string {
     case 'explain': {
       if (1 !== rest.length) throw usage()
       const file = rest[0]
-      const src = read(file)
+      const source = { name: file, text: read(file) }
       switch (name) {
-        case 'canon': {
-          const text = canonical(parseFile(src, file))
-          return '' === text ? text : text + '\n'
-        }
+        case 'canon':
+          return canon(source)
         case 'format':
-          return format(parseFile(src, file))
+          return format(source)
         case 'check':
-          compile(src, file, OPTIONS)
+          check(source)
           return ''
         default:
-          return compile(src, file, OPTIONS).explain()
+          return explain(source)
       }
     }
     case 'run': {
-      const options = parseRunOptions(rest)
-      const src = read(options.program)
-      // With --grammar the program reads the rule passes of INPUT parsed
-      // as that format, and is compiled over them, as a transducer part
-      // is; without it, the JSON document's events.
-      const grammar = options.grammar
-      const program = compile(src, options.program, undefined === grammar ? OPTIONS : { ...OPTIONS, input: 'ParserEvents/1' })
-      const limits: Limits = { ...Limits.default(), max_output_bytes: options.maxOutputBytes }
-      // A renderer the program cannot take is refused before the input is
-      // read, so the refusal never waits on standard input or drains a
-      // large file to say so.
-      const metrics = new Metrics()
-      const input = document(options.input)
-      try {
-        if (undefined === grammar) {
-          const sink = program.sink(new FdWriter(1), options.render, limits, metrics)
-          execute(sink, metrics, input, limits)
-        } else {
-          const sink = program.parserSink(new FdWriter(1), options.render, limits, metrics)
-          executePasses(grammar, sink, metrics, input, limits)
-        }
-      } catch (err) {
-        throw unreadable(options.input, err)
-      }
+      const args = parseRunArgs(rest)
+      // Compiling refuses a renderer the program cannot take, so the
+      // refusal never waits on standard input or drains a large file.
+      const program = Program.compile(
+        { name: args.program, text: read(args.program) },
+        { grammar: args.grammar, render: args.render, limits: { max_output_bytes: args.maxOutputBytes } },
+      )
+      over(args.input, (input) => program.runSync(input, STDOUT))
       return ''
     }
     case 'translate': {
-      const options = parseTranslateOptions(rest)
-      const limits: Limits = { ...Limits.default(), max_output_bytes: options.maxOutputBytes }
-      let path: Segment[] | undefined
-      if (undefined !== options.path) {
-        try {
-          path = translate.parsePath(options.path, limits)
-        } catch (err) {
-          throw isFail(err) ? new Exit(err, 2) : err
-        }
-      }
-      const program =
-        undefined === options.program ? undefined : { file: options.program, text: read(options.program) }
-      const request: translate.Request = {
-        from: options.from,
-        to: options.to,
-        path,
-        options: { key: options.key ?? alchemyTranslate.Options.default().key },
-        program,
-        whole: options.whole,
+      const args = parseTranslateArgs(rest)
+      const limits = { max_output_bytes: args.maxOutputBytes }
+      if (undefined !== args.path) checkPath(args.path, limits)
+      const program = undefined === args.program ? undefined : { name: args.program, text: read(args.program) }
+      // Compiled before the input is read, so a route that cannot be
+      // composed never waits on standard input.
+      const translation = Translation.compile({
+        from: args.from,
+        to: args.to,
+        path: args.path,
+        key: args.key,
+        with: program,
+        whole: args.whole,
         limits,
-      }
-      // The composition is compiled before the input is read, so a route
-      // that cannot be composed never waits on standard input. Standard
-      // input is read once, through a reader on the part's route, as a file
-      // is: nothing reads a document again.
-      const compiled = translate.compile(request)
-      try {
-        translate.runDocument(request, compiled, document(options.input), new FdWriter(1), new Metrics())
-      } catch (err) {
-        throw unreadable(options.input, err)
-      }
+      })
+      over(args.input, (input) => translation.runSync(input, STDOUT))
       return ''
     }
     case 'formats':
       if (0 !== rest.length) throw usage()
-      return translate.formatsJson() + '\n'
+      return formatsJson() + '\n'
     default:
       throw usage()
   }
 }
 
 // The status of a defect of this package (anything thrown that is not a
-// `Fail`, from whichever copy of alchemy's shared unit: `isFail`): Rust's
-// for a panic, so a script never reads one as an input failure.
+// `Fail`): Rust's for a panic, so a script never reads one as an input
+// failure.
 const DEFECT = 101
 
 // Run one command line and answer its exit status.
@@ -514,7 +436,7 @@ export function main(args: ReadonlyArray<string>): number {
   try {
     text = command(args)
   } catch (err) {
-    const exit = err instanceof Exit ? err : isFail(err) ? Exit.of(err) : undefined
+    const exit = err instanceof Exit ? err : err instanceof Fail ? Exit.of(err) : undefined
     if (undefined === exit) {
       try {
         writeAll(2, `alchemy: internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)

@@ -1,10 +1,10 @@
 {
   "name": "@tabnas/dmog",
-  "version": "0.3.2",
-  "main": "dist/cli.js",
+  "version": "0.4.0",
+  "main": "dist/index.js",
   "type": "commonjs",
-  "types": "dist/cli.d.ts",
-  "description": "The dmog command (data mogrify): check, explain and run alchemy programs over JSON, and translate documents between formats, with the tabnas transducers and renderers.",
+  "types": "dist/index.d.ts",
+  "description": "The dmog library and command (data mogrify): translate documents between formats, streaming, and check, explain and run alchemy programs over JSON, with the tabnas transducers and renderers.",
   "homepage": "https://dmog.tabnas.dev",
   "keywords": [
     "parser",
@@ -33,7 +33,14 @@
     "LICENSE"
   ],
   "exports": {
-    ".": "./dist/cli.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    }
   },
   "bin": {
     "dmog": "bin/dmog"

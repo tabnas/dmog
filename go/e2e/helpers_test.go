@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	. "github.com/tabnas/alchemy/go"
-	translate "github.com/tabnas/dmog/go/translate"
+	translate "github.com/tabnas/dmog/go/internal/translate"
 	tabnasjson "github.com/tabnas/json/go"
 	tabnas "github.com/tabnas/parser/go"
 	tr "github.com/tabnas/render/go"

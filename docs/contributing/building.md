@@ -17,8 +17,10 @@ releases `go/go.mod` requires.
   with `GOWORK=off` when a `go.work` above the checkout would take the
   module in.
 - Rust: `ci/rust/run.sh`, which runs `cargo fmt --check`, the build, the
-  tests, the release run of the translation matrix, and clippy, all
-  `--locked`. The site's test, `rs/tests/site.rs`, is one of the tests.
+  tests, the doc tests, the release run of the translation matrix, and
+  clippy, all `--locked`. The site's test, `rs/tests/site.rs`, is one of
+  the tests, and the doc tests run the library's examples and the one
+  in `rs/README.md`.
 - TypeScript and Go together: `ci/polyglot/run.sh`.
 
 ## The documentation gates

@@ -30,9 +30,10 @@
 //! ([`RULED_WHOLE`]) and are not run.
 //!
 //! The memory is measured in process, over `tabnas_dmog::translate`'s
-//! `run_document`, the call the binary makes for standard input: a counting
-//! global allocator keeps, for each thread, the bytes it holds and the most
-//! it has held since its measure began, and a run of `translate` is
+//! `run_document`, the run the binary makes for standard input through the
+//! library's `Translation::run`, which makes it on a thread of its own: a
+//! counting global allocator keeps, for each thread, the bytes it holds and
+//! the most it has held since its measure began, and `run_document` is
 //! synchronous on the thread that calls it. The document is made as it is
 //! read ([`Made`]) and the output is kept as its length and a hash
 //! ([`Written`]), so the test holds neither, and the count is the run's

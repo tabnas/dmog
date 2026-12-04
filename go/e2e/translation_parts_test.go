@@ -23,7 +23,7 @@ import (
 	altranslate "github.com/tabnas/alchemy/go/translate"
 	tabnaschess "github.com/tabnas/chess/go"
 	tabnascsv "github.com/tabnas/csv/go"
-	translate "github.com/tabnas/dmog/go/translate"
+	translate "github.com/tabnas/dmog/go/internal/translate"
 	tabnasini "github.com/tabnas/ini/go"
 	tabnasjson "github.com/tabnas/json/go"
 	tabnasjson5 "github.com/tabnas/json5/go"

@@ -32,7 +32,7 @@
 # no credential. The tag job installs nothing, and holds contents: write.
 #
 # ONE VERSION. ts/package.json is what this workflow reads, and it must
-# equal the VERSION consts in ts/src/cli.ts and go/cmd/dmog/main.go and
+# equal the VERSION consts in ts/src/index.ts and go/cmd/dmog/main.go and
 # the [package] version in rs/Cargo.toml (rs/src/bin/dmog.rs reads
 # VERSION from it): ts/test/version.test.ts, go/cmd/dmog/version_test.go
 # and the binary's own test fail the bump PR when they drift, and
