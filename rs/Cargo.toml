@@ -30,7 +30,7 @@ path = "src/bin/dmog.rs"
 tabnas-alchemy = { version = "0.4.1" }
 tabnas-transduce = { version = "0.6.9" }
 tabnas-render = { version = "0.2.7" }
-tabnas-json = { version = "0.5.20" }
+tabnas-json = { version = "0.5.21" }
 tabnas-abnf = { version = "0.5.1" }
 tabnas-c = { version = "0.6.2" }
 tabnas-chess = { version = "0.2.0" }
@@ -63,5 +63,5 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 # runner; the grammars the tests read documents with are the command's own
 # dependencies. ci/rust/run.sh can patch every tabnas crate to a sibling
 # checkout instead (DMOG_SIBLINGS=1), for testing unreleased changes.
-tabnas = { package = "tabnas-parser", version = "0.12.21" }
+tabnas = { package = "tabnas-parser", version = "0.12.22" }
 tabnas-support = { version = "0.3.9", features = ["serde_json"] }

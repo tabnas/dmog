@@ -32,6 +32,8 @@ github.com/tabnas/ini/go v0.5.24 h1:qOIZ2AyT29l6VQp5JM6W/NWPXyKzr3yh8c/fIICdutQ=
 github.com/tabnas/ini/go v0.5.24/go.mod h1:bZi7b0NFDowXmNxr69gphYBgJMyql0FUpPdxymqD4LA=
 github.com/tabnas/json/go v0.5.20 h1:E9KeCSnuUMk+qH6QtOC6phPHHkcodFDI4BAoBI8LPoI=
 github.com/tabnas/json/go v0.5.20/go.mod h1:rKGMefZtAKYWzDDzb5VF6mTxUgsRKfq02CsuSlR9Se0=
+github.com/tabnas/json/go v0.5.21 h1:NUY9BPkaBq6NaD1YErkMUVF+x/EjthaIWEJ6CHvyWAw=
+github.com/tabnas/json/go v0.5.21/go.mod h1:IxTRUt+1ScGxLEHZIHNCzlp4jOI/0E7pVovZb+3yKLY=
 github.com/tabnas/json5/go v0.5.20 h1:ZpU1G4JQe3ODuTnuf0pDNFXXM52fyr1QKd2jwS/llm8=
 github.com/tabnas/json5/go v0.5.20/go.mod h1:FnvZU0cfgncJ/CPlXTGacXKvsYmDiKfCUuwEnyja4RM=
 github.com/tabnas/jsonc/go v0.5.18 h1:kEdhCfWr7cXj8q3jtyqh3k4B9c/Z+LNktaYrX2BLrLk=
@@ -44,6 +46,8 @@ github.com/tabnas/markdown/go v0.7.15 h1:qxNyOG30wKAkmPpsMgbTO15tyPsgFwtnjQIhCX/
 github.com/tabnas/markdown/go v0.7.15/go.mod h1:TqYLrwQuxtAwWUst6+vrbAxElMfDdNgjpAO9faFoUGM=
 github.com/tabnas/parser/go v0.12.21 h1:qfYPV0Y/WN6aMLwuP7yA5YZKFcxft+vbfqOKViZsL/s=
 github.com/tabnas/parser/go v0.12.21/go.mod h1:WrlfEVyZ1QjEIowWiyEu3K1iHj7wxuPut5zoH9Trehk=
+github.com/tabnas/parser/go v0.12.22 h1:FxgOZIBmb1LXC2mGWB421NPul2maP4ElSnWMOSodRo4=
+github.com/tabnas/parser/go v0.12.22/go.mod h1:WrlfEVyZ1QjEIowWiyEu3K1iHj7wxuPut5zoH9Trehk=
 github.com/tabnas/proto/go v0.7.1 h1:57dtPLnBG0yu9zjkh++2cyoygRuNTRwFpgeVKtq7YTg=
 github.com/tabnas/proto/go v0.7.1/go.mod h1:FS7DIhfoyejWZxzlEIo+//WwdK9hHdO9qCe7KuS6SCM=
 github.com/tabnas/render/go v0.2.7 h1:0rmrsTSGVVDdIkptnIWPb/oq2tsQh/j9ayguF4meJ7A=
