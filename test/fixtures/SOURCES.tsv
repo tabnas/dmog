@@ -1,6 +1,6 @@
 repository	ref	commit
-alchemy	go/v0.4.1	c0001dab37d96393186a58984c4490b696f97c20
-transduce	go/v0.6.9	d3b71ae218bd0271f85f3b728e0ace4b10f196c4
+alchemy	go/v0.4.2	e622a594318dececd2e2aebcf7927a6904b01cee
+transduce	go/v0.6.10	e488bba7c05c1669c5a8b308ae4bb0a73bf19528
 abnf	go/v0.5.1	90a2aa1d7e21d3b51fa68d6ba41bcead2b2dec20
 ebnf	go/v0.2.2	3e422971ea7a0442d33a30e2e74d521dacc87ea8
 gbnf	go/v0.2.1	33a38b9d6c41f320b767e532550427b112c398b5

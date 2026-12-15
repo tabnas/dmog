@@ -74,4 +74,50 @@ done, check the About box
 
 ```
 ensure all the tabnas repos that contain published packages, have the same badges as https://github.com/tabnas/parser and also add a badge for the rust crate
+## 2026-12-03 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+Status?
+```
+
+## 2026-12-03 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+Merge
+```
+
+## 2026-12-03 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+Can you connect to the mcp servers for both clouldflare and GitHub to effect these changes?
+```
+
+## 2026-12-04 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+we are here on a local machine, and you can drive the chrome web browser - do as much as you can
+```
+
+## 2026-12-04 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+status?
+```
+
+## 2026-12-04 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+we also need a github pages site for rjrodger/patrun. work in the repo locally under ~/Projects/rjrodger, make sure you ahve the latest; review the docs and ensure they follow diataxis; create a github pages site, and make it live
+```
+
+## 2026-12-14 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+what is the status of the tabnas alchemy tool set?
+```
+
+## 2026-12-15 UTC, Claude Code, session_01U3n7wY4swJHpzgQnGQPmyb
+
+```
+Do all of these
 ```
