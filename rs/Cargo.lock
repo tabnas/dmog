@@ -345,9 +345,9 @@ dependencies = [
 
 [[package]]
 name = "tabnas-json"
-version = "0.5.20"
+version = "0.5.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51f811037880302d2d06b84e0072a06e4f610ac37e4b65eb49fff7feac20f552"
+checksum = "c0df1bc235e56fa6d25b251a4929f2dad8eeb175cff7bd80732680390997d9de"
 dependencies = [
  "regex",
  "serde_json",
@@ -416,9 +416,9 @@ dependencies = [
 
 [[package]]
 name = "tabnas-parser"
-version = "0.12.21"
+version = "0.12.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da30523aa6730930a5beebb9f4afbf043460eaa1920cf223c571b0d771ad269d"
+checksum = "e747c5630cb841b6d6d1a683c0c020c4c7892fe6eed976c6448491d9a73de3b9"
 dependencies = [
  "indexmap",
  "regex",

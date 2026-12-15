@@ -20,7 +20,7 @@ require (
 	github.com/tabnas/feed/go v0.6.21
 	github.com/tabnas/gbnf/go v0.2.1
 	github.com/tabnas/ini/go v0.5.24
-	github.com/tabnas/json/go v0.5.20
+	github.com/tabnas/json/go v0.5.21
 	github.com/tabnas/json5/go v0.5.20
 	github.com/tabnas/jsonc/go v0.5.18
 	github.com/tabnas/jsonic/go v0.7.12
@@ -43,7 +43,7 @@ require (
 // translate imports the engine too, to read ZON's big integers in the form
 // ZON's translation part declares (zonParser).
 require (
-	github.com/tabnas/parser/go v0.12.21
+	github.com/tabnas/parser/go v0.12.22
 	github.com/tabnas/support/go v0.3.9
 )
 

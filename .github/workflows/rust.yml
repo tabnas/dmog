@@ -42,12 +42,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          path: dmog
 
       - name: Install the MSRV toolchain
         run: |
-          MSRV=$(awk -F'"' '/^rust-version = /{print $2; exit}' dmog/rs/Cargo.toml)
+          MSRV=$(awk -F'"' '/^rust-version = /{print $2; exit}' rs/Cargo.toml)
           rustup toolchain install "$MSRV" --profile minimal --component rustfmt,clippy
           rustup default "$MSRV"
 
@@ -61,8 +59,12 @@ jobs:
         with:
           go-version: 1.24.x
 
+      # Every dependency comes from the registries, at the version the
+      # manifests and lockfiles name, as a consumer gets it: npm and the Go
+      # module proxy for the first gate, crates.io at the version
+      # rs/Cargo.lock records for the second. No other repository is cloned.
       - name: Gate TypeScript and Go
-        run: dmog/ci/polyglot/run.sh
+        run: ci/polyglot/run.sh
 
       - name: Gate Rust
-        run: dmog/ci/rust/run.sh
+        run: ci/rust/run.sh
