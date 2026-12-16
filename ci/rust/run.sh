@@ -13,7 +13,9 @@
 # there): every tabnas crate in SIBLINGS is patched to its checkout next to
 # this one (a [patch.crates-io] passed to cargo, so the committed manifest
 # never names a path), and the tests read the checkouts' test files
-# (DMOG_FIXTURES). rs/Cargo.lock is restored afterwards.
+# (DMOG_FIXTURES). rs/Cargo.lock first moves to the checkouts' versions,
+# since cargo leaves a patch unused where its version is not the one the
+# lock records, and is restored afterwards.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -79,6 +81,7 @@ if [[ "${DMOG_SIBLINGS:-}" == 1 ]]; then
   cp Cargo.lock "$LOCK_BEFORE"
   trap 'cp "$LOCK_BEFORE" Cargo.lock; rm -f "$PATCH" "$LOCK_BEFORE"' EXIT
   echo "[patch.crates-io]" > "$PATCH"
+  UPDATE=()
   for SIBLING in $SIBLINGS; do
     manifest="$FLEET_ROOT/$SIBLING/rs/Cargo.toml"
     if [[ ! -f "$manifest" ]]; then
@@ -88,8 +91,19 @@ if [[ "${DMOG_SIBLINGS:-}" == 1 ]]; then
     fi
     name=$(awk -F'"' '/^name = /{print $2; exit}' "$manifest")
     echo "$name = { path = \"$FLEET_ROOT/$SIBLING/rs\" }" >> "$PATCH"
+    UPDATE+=(-p "$name")
   done
   CARGO+=(--config "$PATCH")
+  # cargo keeps the version rs/Cargo.lock records over a patch at another
+  # version, and leaves the patch unused with only a warning. The gate
+  # would then build crates.io's release of a crate in place of its
+  # checkout whenever the two differ (a checkout bumped for a release this
+  # lock has not taken), and fail to resolve where a checkout requires a
+  # release newer than the lock records. So the lock first moves every
+  # patched crate to its checkout's version, and nothing else; the trap
+  # above restores it.
+  phase "gate: rs/Cargo.lock to the sibling checkouts' versions" \
+    "${CARGO[@]}" update "${UPDATE[@]}"
   LOCKED=()
   export DMOG_FIXTURES="$FLEET_ROOT"
   echo "gate: against the sibling checkouts in $FLEET_ROOT"

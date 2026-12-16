@@ -534,7 +534,11 @@ transduce, render or a grammar, clone them next to this repository and run
 either gate with `DMOG_SIBLINGS=1`. The Rust gate then patches every
 tabnas crate `SIBLINGS` (in `ci/rust/run.sh`) names to its checkout, with
 a `[patch.crates-io]` it passes to cargo, so the committed manifest never
-names a path, and restores `rs/Cargo.lock` afterwards. The polyglot gate
+names a path. It first moves `rs/Cargo.lock` to the checkouts' versions
+(`cargo update -p` on each patched crate): cargo keeps the version a lock
+records over a patch at another version, leaving the patch unused with
+only a warning, so a checkout bumped past this lock would otherwise be
+tested as crates.io's release. It restores `rs/Cargo.lock` afterwards. The polyglot gate
 builds the TypeScript siblings in order and links them over the registry
 copies, and runs Go in a workspace over the siblings' modules. Both set
 `DMOG_FIXTURES` to the checkouts' directory, so the tests read the
