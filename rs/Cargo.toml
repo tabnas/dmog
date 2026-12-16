@@ -1,6 +1,6 @@
 [package]
 name = "tabnas-dmog"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Richard Rodger <http://richardrodger.com>"]
@@ -27,9 +27,9 @@ path = "src/bin/dmog.rs"
 # `translate` read their input through), the renderers, and the grammars
 # `translate` reads and writes, each with its translation parts (`run`
 # parses its input with the JSON one).
-tabnas-alchemy = { version = "0.4.1" }
-tabnas-transduce = { version = "0.6.9" }
-tabnas-render = { version = "0.2.7" }
+tabnas-alchemy = { version = "0.4.2" }
+tabnas-transduce = { version = "0.6.10" }
+tabnas-render = { version = "0.2.8" }
 tabnas-json = { version = "0.5.21" }
 tabnas-abnf = { version = "0.5.1" }
 tabnas-c = { version = "0.6.2" }

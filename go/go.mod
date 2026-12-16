@@ -10,7 +10,7 @@ go 1.24.7
 // v0.2.0.
 require (
 	github.com/tabnas/abnf/go v0.5.1
-	github.com/tabnas/alchemy/go v0.4.1
+	github.com/tabnas/alchemy/go v0.4.2
 	github.com/tabnas/c/go v0.6.2
 	github.com/tabnas/chess/go v0.2.0
 	github.com/tabnas/css/go v0.5.20
@@ -27,10 +27,10 @@ require (
 	github.com/tabnas/jsonl/go v0.1.20
 	github.com/tabnas/markdown/go v0.7.15
 	github.com/tabnas/proto/go v0.7.1
-	github.com/tabnas/render/go v0.2.7
+	github.com/tabnas/render/go v0.2.8
 	github.com/tabnas/semver/go v0.0.11
 	github.com/tabnas/toml/go v0.5.23
-	github.com/tabnas/transduce/go v0.6.9
+	github.com/tabnas/transduce/go v0.6.10
 	github.com/tabnas/xml/go v0.7.20
 	github.com/tabnas/yaml/go v0.5.34
 	github.com/tabnas/zon/go v0.5.20
